@@ -68,7 +68,7 @@ pub fn handle(msg: &Value, default_config: &Path) -> Option<Value> {
         }),
         "ping" => json!({}),
         "tools/list" => json!({"tools": [tool("record",
-            "Run the ORIGINAL on every case and save what it did. Do this once, before porting. Overwrites the previous recording.",
+            "Run the ORIGINAL on every case and save what it did. Do this once, before porting. Runs in locked mode: it fails if the comparison config changed since the lock was written.",
         ), tool("check",
             "Replay every recorded case on the REWRITE and diff stdout, stderr, exit code (and the output file if configured) as configured. Returns done=true only if every case is identical; otherwise lists the first differing cases with the first differing byte.",
         )]}),
@@ -108,7 +108,7 @@ fn call(name: &str, cfg_path: &Path, show: usize) -> Result<Value> {
     let (cfg, root) = load(cfg_path)?;
     match name {
         "record" => {
-            let n = crate::record(&cfg, &root, |_, _, _| {})?;
+            let n = crate::record(&cfg, &root, true, |_, _, _| {})?;
             Ok(json!({"recorded": n.recorded, "timed_out_on_original": n.timeouts}))
         }
         "check" => {

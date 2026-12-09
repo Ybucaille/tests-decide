@@ -10,8 +10,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
-pub const LOCK_FILE: &str = "tests-decide.lock";
-
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub struct Lock {
     pub tests_decide: String,
@@ -32,44 +30,64 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+/// Canonical hash: case name, input hash and what the original did. No absolute paths,
+/// so the same recording hashes the same on every machine.
 fn recordings_hash(root: &Path) -> Result<String> {
-    let p = root.join(store::RECORDINGS);
-    let data = std::fs::read(&p).with_context(|| format!("cannot read {}", p.display()))?;
-    Ok(hex(&Sha256::digest(&data)))
+    let mut h = Sha256::new();
+    for r in store::load(root)? {
+        h.update(serde_json::to_vec(&(
+            &r.case.name,
+            &r.case.sha256,
+            &r.outcome,
+        ))?);
+        h.update(b"\n");
+    }
+    Ok(hex(&h.finalize()))
 }
 
-pub fn write(root: &Path, config_text: &str, cases: usize) -> Result<()> {
+/// For `record --locked`: fail if a lock exists and the proof-defining config changed.
+pub fn check_unchanged_config(lock_path: &Path, config_text: &str) -> Result<()> {
+    if let Ok(text) = std::fs::read_to_string(lock_path) {
+        let lock: Lock = serde_json::from_str(&text)
+            .with_context(|| format!("corrupt {}", lock_path.display()))?;
+        if config_hash(config_text)? != lock.config_sha256 {
+            bail!(
+                "[original], [cases] or [compare] differ from {} and --locked forbids re-recording with a changed proof",
+                lock_path.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+pub fn write(root: &Path, lock_path: &Path, config_text: &str, cases: usize) -> Result<()> {
     let lock = Lock {
         tests_decide: env!("CARGO_PKG_VERSION").into(),
         config_sha256: config_hash(config_text)?,
         recordings_sha256: recordings_hash(root)?,
         cases,
     };
-    std::fs::write(
-        root.join(LOCK_FILE),
-        serde_json::to_string_pretty(&lock)? + "\n",
-    )?;
+    std::fs::write(lock_path, serde_json::to_string_pretty(&lock)? + "\n")?;
     Ok(())
 }
 
-/// Err when the recording or the proof-defining config changed since `record`.
-/// A missing lock (recording made by v0.1) is accepted: nothing to compare against.
-pub fn verify(root: &Path, config_text: &str) -> Result<()> {
-    let p = root.join(LOCK_FILE);
-    let Ok(text) = std::fs::read_to_string(&p) else {
-        return Ok(());
+/// Err when the recording or the proof-defining config changed since `record`, or when there
+/// is a recording but no lock (deleting the lock must not be a way around it).
+pub fn verify(root: &Path, lock_path: &Path, config_text: &str) -> Result<()> {
+    let name = lock_path.display();
+    let Ok(text) = std::fs::read_to_string(lock_path) else {
+        bail!("no {name}: run `tests-decide record` (and commit the lock) before `check`");
     };
-    let lock: Lock =
-        serde_json::from_str(&text).with_context(|| format!("corrupt {}", p.display()))?;
+    let lock: Lock = serde_json::from_str(&text).with_context(|| format!("corrupt {name}"))?;
     if recordings_hash(root)? != lock.recordings_sha256 {
         bail!(
-            "{} no longer matches {LOCK_FILE}: the recording was modified after `record`. Run `tests-decide record` again, never edit it",
+            "{} no longer matches {name}: the recording was modified after `record`. Run `tests-decide record` again, never edit it",
             store::RECORDINGS
         );
     }
     if config_hash(config_text)? != lock.config_sha256 {
         bail!(
-            "[original], [cases] or [compare] changed since `record` ({LOCK_FILE}). Run `tests-decide record` again; only [rewrite] can change freely"
+            "[original], [cases] or [compare] changed since `record` ({name}). Run `tests-decide record` again; only [rewrite] can change freely"
         );
     }
     Ok(())

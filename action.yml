@@ -26,7 +26,7 @@ runs:
         RECORD: ${{ inputs.record }}
         BADGE: ${{ inputs.badge }}
       run: |
-        if [ "$RECORD" = "true" ]; then tests-decide record; fi
+        if [ "$RECORD" = "true" ]; then tests-decide record --locked; fi
         status=0
         tests-decide check || status=$?
         if [ -n "$BADGE" ] && [ "$status" -le 1 ]; then tests-decide badge --out "$BADGE"; fi

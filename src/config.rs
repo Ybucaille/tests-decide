@@ -16,6 +16,9 @@ pub struct Config {
     /// The file as read, for the lockfile.
     #[serde(skip)]
     pub raw: String,
+    /// `<config name>.lock`, next to the config file.
+    #[serde(skip)]
+    pub lock_path: std::path::PathBuf,
 }
 
 #[derive(Debug, Deserialize)]
@@ -173,6 +176,7 @@ impl Config {
         let mut cfg: Config =
             toml::from_str(&text).with_context(|| format!("invalid {}", path.display()))?;
         cfg.raw = text;
+        cfg.lock_path = path.with_extension("lock");
         if cfg.compare.output == OutputMode::Image
             && !(cfg.original.run.contains("{output}") && cfg.rewrite.run.contains("{output}"))
         {

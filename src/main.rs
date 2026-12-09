@@ -36,7 +36,12 @@ enum Cmd {
         force: bool,
     },
     /// Run the original on every case and save what it did.
-    Record,
+    Record {
+        /// Fail if tests-decide.lock exists and [original], [cases] or [compare] changed.
+        /// Use it in CI and for agents: re-recording cannot loosen the proof.
+        #[arg(long)]
+        locked: bool,
+    },
     /// Replay every recorded case on the rewrite and diff everything.
     Check {
         /// How many differing cases to print in full.
@@ -82,9 +87,9 @@ fn real_main() -> Result<ExitCode> {
             );
             Ok(ExitCode::SUCCESS)
         }
-        Cmd::Record => {
+        Cmd::Record { locked } => {
             let (cfg, root) = load(&cli.config)?;
-            let r = record(&cfg, &root, progress)?;
+            let r = record(&cfg, &root, locked, progress)?;
             end_progress();
             println!(
                 "recorded {} cases from the original into {}",
@@ -141,8 +146,12 @@ pub struct Recorded {
 pub fn record(
     cfg: &Config,
     root: &Path,
+    locked: bool,
     mut tick: impl FnMut(&str, usize, usize),
 ) -> Result<Recorded> {
+    if locked {
+        lock::check_unchanged_config(&cfg.lock_path, &cfg.raw)?;
+    }
     let cases = store::materialize_cases(cfg, root)?;
     if cases.is_empty() {
         bail!("no cases: `inputs` matched no file and nothing was generated");
@@ -161,7 +170,7 @@ pub fn record(
         tick("recording", i + 1, cases.len());
     }
     store::save(root, &recs)?;
-    lock::write(root, &cfg.raw, recs.len())?;
+    lock::write(root, &cfg.lock_path, &cfg.raw, recs.len())?;
     // A recording from another run makes the old report meaningless.
     let _ = std::fs::remove_file(root.join(check::REPORT_FILE));
     Ok(Recorded {

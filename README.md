@@ -129,7 +129,7 @@ output = "exact"            # the file the program writes to {output}: exact | i
 image_tolerance = 0         # output = "image" only: allowed difference per colour channel (0-255)
 ```
 
-**Programs that write a file** (an image renderer, a compressor, an exporter): put `{output}` in the command. tests-decide replaces it with a fresh path, named `output_name` (default `out.bin`, set `output_name = "out.png"` when the tool picks the format from the extension), and compares the file afterwards. With `output = "image"` both files are decoded (PNG, BMP) and compared pixel by pixel, so two PNG encoders that draw the same picture pass, and a real difference is reported at its first pixel: `333 of 333 pixels differ (largest channel delta 248.0 of 255); first at x=0, y=0: original rgba[…], rewrite rgba[…]`. When pixels differ, `check` also writes one PNG per failing case to `.tests-decide/diffs/` with three panels, **original | difference | rewrite** (matching pixels dimmed, differing pixels red), and prints its path. See [`examples/image-diff/run.sh`](examples/image-diff/run.sh).
+**Programs that write a file** (an image renderer, a compressor, an exporter): put `{output}` in the command. tests-decide replaces it with a fresh path, named `output_name` (default `out.bin`, set `output_name = "out.png"` when the tool picks the format from the extension), and compares the file afterwards. With `output = "image"` both files are decoded (PNG, BMP) and compared pixel by pixel, so two PNG encoders that draw the same picture pass, and a real difference is reported at its first pixel: `333 of 333 pixels differ (largest channel delta 248.0 of 255); first at x=0, y=0: original rgba[…], rewrite rgba[…]`. When pixels differ, `check` also writes a PNG for each of the first 50 failing cases (same size, up to 4 megapixels) to `.tests-decide/diffs/` with three panels, **original | difference | rewrite** (matching pixels dimmed, differing pixels red), and prints its path. See [`examples/image-diff/run.sh`](examples/image-diff/run.sh).
 
 | Command | What it does |
 |---|---|
@@ -141,7 +141,9 @@ image_tolerance = 0         # output = "image" only: allowed difference per colo
 
 ### Lockfile: a pass you can trust
 
-`record` also writes `tests-decide.lock` (commit it): the tests-decide version, a hash of `[original]`, `[cases]` and `[compare]` (everything that defines "identical"), and a hash of the recording. `check` refuses to run if the recording was edited or the comparison was loosened since `record`, and only `[rewrite]` may change freely. That is what stops an agent from "fixing" a failure by editing the proof instead of the code. The recording itself stays in `.tests-decide/`, so CI normally runs `record` on the original first (the action does).
+`record` also writes `tests-decide.lock` next to the config (commit it): a hash of `[original]`, `[cases]` and `[compare]`, everything that defines "identical", and a hash of the recording (without machine-specific paths). `check` refuses to run without a lock, if the recording was edited, or if that part of the config changed since `record`; only `[rewrite]` may change freely. `record --locked` (used by the GitHub Action and by the MCP `record` tool) refuses to re-record when the committed lock does not match the config, so re-recording cannot loosen the proof either. The point is to stop an agent from "fixing" a failure by editing the proof instead of the code.
+
+The lock is a hash, not a signature: someone who rewrites config, recording and lock together can still do it, so review changes to `tests-decide.toml` and `tests-decide.lock` like code. The recording stays in `.tests-decide/` (not committed), so CI runs `record --locked` on the original first.
 
 ### Proof badge and GitHub Action
 
@@ -188,6 +190,7 @@ Or give the agent tools instead of a shell command. `tests-decide mcp` is an MCP
 
 - **You only prove what you recorded.** Inputs no case covers are not proven. More cases and your own corpus help; nothing makes it exhaustive.
 - **Deterministic programs only.** Output that depends on time, randomness, PIDs or absolute paths will differ for honest reasons. Filters for those are planned; for now, set the stream to `ignore` or make the program deterministic.
+- **A rewrite that cheats can pass.** `[rewrite].run` can point at the original, or replay the recording. tests-decide proves behavior on the cases, not honesty; the lock only protects the proof itself.
 - **Behavior, not speed, concurrency or security.** Those need their own tests.
 - **Don't use a rewrite to change a license.** A port that matches the original's behavior case by case is still closely tied to it. Keep the original license unless you truly wrote it from scratch.
 
