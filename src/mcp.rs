@@ -69,6 +69,8 @@ pub fn handle(msg: &Value, default_config: &Path) -> Option<Value> {
         "ping" => json!({}),
         "tools/list" => json!({"tools": [tool("record",
             "Run the ORIGINAL on every case and save what it did. Do this once, before porting. Runs in locked mode: it fails if the comparison config changed since the lock was written.",
+        ), tool("minimize",
+            "Shrink the first failing case (or `case`) to the smallest input that still makes the rewrite differ from the original. Runs both programs live. Use it when a check failure is hard to read.",
         ), tool("check",
             "Replay every recorded case on the REWRITE and diff stdout, stderr, exit code (and the output file if configured) as configured. Returns done=true only if every case is identical; otherwise lists the first differing cases with the first differing byte.",
         )]}),
@@ -79,7 +81,7 @@ pub fn handle(msg: &Value, default_config: &Path) -> Option<Value> {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| default_config.to_path_buf());
             let show = msg["params"]["arguments"]["show"].as_u64().unwrap_or(5) as usize;
-            match call(name, &cfg_path, show) {
+            match call(name, &cfg_path, show, &msg["params"]["arguments"]) {
                 Ok(v) => {
                     json!({"content": [{"type": "text", "text": serde_json::to_string_pretty(&v).unwrap()}], "isError": false})
                 }
@@ -99,17 +101,25 @@ fn tool(name: &str, description: &str) -> Value {
         "description": description,
         "inputSchema": {"type": "object", "properties": {
             "config": {"type": "string", "description": "Path to tests-decide.toml (default: ./tests-decide.toml)"},
-            "show": {"type": "integer", "description": "How many differing cases to list (check only, default 5)"}
+            "show": {"type": "integer", "description": "How many differing cases to list (check only, default 5)"},
+            "case": {"type": "integer", "description": "Recorded case index to shrink (minimize only; default: first failing)"},
+            "max_runs": {"type": "integer", "description": "Run budget (minimize only, default 300)"}
         }}
     })
 }
 
-fn call(name: &str, cfg_path: &Path, show: usize) -> Result<Value> {
+fn call(name: &str, cfg_path: &Path, show: usize, msg_args: &Value) -> Result<Value> {
     let (cfg, root) = load(cfg_path)?;
     match name {
         "record" => {
             let n = crate::record(&cfg, &root, true, |_, _, _| {})?;
             Ok(json!({"recorded": n.recorded, "timed_out_on_original": n.timeouts}))
+        }
+        "minimize" => {
+            let case = msg_args["case"].as_u64().map(|c| c as usize);
+            let max_runs = msg_args["max_runs"].as_u64().unwrap_or(300) as usize;
+            let m = check::minimize(&cfg, &root, case, max_runs)?;
+            Ok(json!(m))
         }
         "check" => {
             let r = check::run_check(&cfg, &root, |_, _| {})?;
@@ -146,7 +156,7 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap())
             .collect();
-        assert_eq!(names, ["record", "check"]);
+        assert_eq!(names, ["record", "minimize", "check"]);
         assert!(
             handle(
                 &json!({"jsonrpc":"2.0","method":"notifications/initialized"}),

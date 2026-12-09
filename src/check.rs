@@ -120,3 +120,181 @@ pub fn describe(cfg: &Config) -> String {
         format!("{}, byte for byte", v.join(", "))
     }
 }
+
+#[derive(Debug, Serialize)]
+pub struct Minimized {
+    /// The smallest input found that still makes the rewrite differ from the original.
+    pub path: String,
+    pub bytes: usize,
+    pub from_bytes: usize,
+    /// False when the run budget was used up: the input is smaller but not 1-minimal.
+    pub minimal: bool,
+    pub runs: usize,
+    pub diffs: Vec<String>,
+    /// Input shown with non-printable bytes escaped.
+    pub input_escaped: String,
+}
+
+/// Shrinks a failing input with delta debugging. The original is run live on every candidate,
+/// so the result is a real counterexample. When it finishes within the budget the result is
+/// 1-minimal: no single byte can be removed any more (not necessarily the smallest possible).
+/// `case` is the index of a recorded case; None picks the first one that differs from the
+/// recording. `max_runs` counts every run of the rewrite; the original runs alongside it.
+pub fn minimize(
+    cfg: &Config,
+    root: &Path,
+    case: Option<usize>,
+    max_runs: usize,
+) -> Result<Minimized> {
+    lock::verify(root, &cfg.lock_path, &cfg.raw)?;
+    let recs = store::load(root)?;
+    let mut runs = 0usize;
+    let start = match case {
+        Some(i) => recs
+            .get(i)
+            .ok_or_else(|| anyhow::anyhow!("no case {i} (there are {})", recs.len()))?,
+        None => {
+            let mut found = None;
+            for r in &recs {
+                let got = run::run(&cfg.rewrite, &r.case.path, root)?;
+                runs += 1;
+                if !diff::compare(&cfg.compare, &r.outcome, &got).is_empty() {
+                    found = Some(r);
+                    break;
+                }
+                if runs >= max_runs {
+                    break;
+                }
+            }
+            found.ok_or_else(|| {
+                anyhow::anyhow!("no recorded case differs within the budget: nothing to minimize")
+            })?
+        }
+    };
+    if store::sha256_file(&start.case.path)? != start.case.sha256 {
+        bail!(
+            "case {} changed since it was recorded; run `tests-decide record` again",
+            start.case.path.display()
+        );
+    }
+    let mut data = std::fs::read(&start.case.path)?;
+    let from_bytes = data.len();
+    // Scratch files live in an emptied directory that `inputs` globs never see.
+    let scratch = TmpDir::new(root.join(store::DIR).join("scratch"))?;
+    let cand = scratch.path().join("candidate.bin");
+    let differs = |bytes: &[u8], runs: &mut usize| -> Result<Option<Vec<diff::Diff>>> {
+        *runs += 1;
+        std::fs::write(&cand, bytes)?;
+        let a = run::run(&cfg.original, &cand, root)?;
+        let b = run::run(&cfg.rewrite, &cand, root)?;
+        let d = diff::compare(&cfg.compare, &a, &b);
+        Ok(if d.is_empty() { None } else { Some(d) })
+    };
+    if differs(&data, &mut runs)?.is_none() {
+        bail!("case {} no longer differs", start.case.name);
+    }
+    let mut minimal = true;
+    if !data.is_empty() && differs(&[], &mut runs)?.is_some() {
+        data.clear();
+    }
+    let mut n = 2usize;
+    'outer: while data.len() >= 2 {
+        let chunk = data.len().div_ceil(n);
+        let mut reduced = false;
+        let mut i = 0;
+        while i < data.len() {
+            if runs >= max_runs {
+                minimal = false;
+                break 'outer;
+            }
+            let end = (i + chunk).min(data.len());
+            let mut trial = data[..i].to_vec();
+            trial.extend_from_slice(&data[end..]);
+            if differs(&trial, &mut runs)?.is_some() {
+                data = trial;
+                n = (n - 1).max(2);
+                reduced = true;
+            } else {
+                i = end;
+            }
+        }
+        if !reduced {
+            if chunk == 1 {
+                break;
+            }
+            n = (n * 2).min(data.len());
+        }
+    }
+    // A single remaining byte may still be removable.
+    if data.len() == 1 && minimal && differs(&[], &mut runs)?.is_some() {
+        data.clear();
+    }
+    let dir = root.join(store::DIR).join("min");
+    std::fs::create_dir_all(&dir)?;
+    let out = dir.join("minimal.bin");
+    std::fs::write(&out, &data)?;
+    let diffs = differs(&data, &mut runs)?
+        .unwrap_or_default()
+        .iter()
+        .map(|d| d.to_string())
+        .collect();
+    Ok(Minimized {
+        path: out.strip_prefix(root).unwrap_or(&out).display().to_string(),
+        bytes: data.len(),
+        from_bytes,
+        minimal,
+        runs,
+        diffs,
+        input_escaped: diff::escape(&data),
+    })
+}
+
+/// Directory emptied on creation and removed on drop, errors included.
+struct TmpDir(std::path::PathBuf);
+
+impl TmpDir {
+    fn new(p: std::path::PathBuf) -> Result<Self> {
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(&p)?;
+        Ok(TmpDir(p))
+    }
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TmpDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn minimize_finds_the_one_byte_that_matters() {
+        let root = std::env::temp_dir().join(format!("td-min-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("corpus")).unwrap();
+        std::fs::write(root.join("corpus/a.txt"), "hello world, no trouble here").unwrap();
+        std::fs::write(
+            root.join("corpus/b.txt"),
+            "plenty of text before the Z and after it",
+        )
+        .unwrap();
+        let toml = "[original]\nrun = \"cat {input}\"\n[rewrite]\nrun = \"cat {input}; if grep -q Z {input}; then echo; fi\"\n[cases]\ninputs = \"corpus/*.txt\"\n";
+        std::fs::write(root.join("tests-decide.toml"), toml).unwrap();
+        let (cfg, root) = crate::load(&root.join("tests-decide.toml")).unwrap();
+        crate::record(&cfg, &root, false, |_, _, _| {}).unwrap();
+        let m = minimize(&cfg, &root, None, 2000).unwrap();
+        assert_eq!(m.bytes, 1, "{m:?}");
+        assert!(m.minimal);
+        assert_eq!(std::fs::read(root.join(&m.path)).unwrap(), b"Z");
+        // A budget that is too small must say so instead of claiming minimality.
+        let m = minimize(&cfg, &root, None, 3).unwrap();
+        assert!(!m.minimal && m.bytes > 1, "{m:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

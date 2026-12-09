@@ -253,6 +253,10 @@ fn exit_str(code: Option<i32>, timeout: bool) -> String {
 }
 
 /// Show bytes so that text stays readable and binary stays exact.
+pub fn escape(bytes: &[u8]) -> String {
+    render(bytes)
+}
+
 fn render(bytes: &[u8]) -> String {
     let mut s = String::new();
     for &b in bytes {

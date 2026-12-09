@@ -51,6 +51,15 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Shrink a failing case to the smallest input that still differs (runs both programs live).
+    Minimize {
+        /// Index of the recorded case (default: the first one that differs).
+        #[arg(long)]
+        case: Option<usize>,
+        /// Stop after this many runs of the rewrite (the original runs alongside).
+        #[arg(long, default_value_t = 2000)]
+        max_runs: usize,
+    },
     /// Write an SVG proof badge from the last `check` (run `check` first).
     Badge {
         /// Where to write the SVG.
@@ -104,6 +113,26 @@ fn real_main() -> Result<ExitCode> {
                     "warning: {} cases timed out on the original; they are kept and must time out on the rewrite too",
                     r.timeouts
                 );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Minimize { case, max_runs } => {
+            let (cfg, root) = load(&cli.config)?;
+            let m = check::minimize(&cfg, &root, case, max_runs)?;
+            if m.minimal {
+                println!(
+                    "minimal failing input: {} bytes (from {}, {} runs), saved to {}",
+                    m.bytes, m.from_bytes, m.runs, m.path
+                );
+            } else {
+                println!(
+                    "smaller failing input: {} bytes (from {}), NOT minimal: the budget of {max_runs} runs ran out. Saved to {}",
+                    m.bytes, m.from_bytes, m.path
+                );
+            }
+            println!("  input      {}", m.input_escaped);
+            for d in &m.diffs {
+                println!("{d}");
             }
             Ok(ExitCode::SUCCESS)
         }
