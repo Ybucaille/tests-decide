@@ -47,6 +47,9 @@ enum Cmd {
         /// How many differing cases to print in full.
         #[arg(long, default_value_t = 5)]
         show: usize,
+        /// Print the report as JSON on stdout (same exit codes), for scripts and CI.
+        #[arg(long)]
+        json: bool,
     },
     /// Write an SVG proof badge from the last `check` (run `check` first).
     Badge {
@@ -118,9 +121,9 @@ fn real_main() -> Result<ExitCode> {
             mcp::serve(&cli.config)?;
             Ok(ExitCode::SUCCESS)
         }
-        Cmd::Check { show } => {
+        Cmd::Check { show, json } => {
             let (cfg, root) = load(&cli.config)?;
-            check_cmd(&cfg, &root, show)
+            check_cmd(&cfg, &root, show, json)
         }
     }
 }
@@ -179,9 +182,17 @@ pub fn record(
     })
 }
 
-fn check_cmd(cfg: &Config, root: &Path, show: usize) -> Result<ExitCode> {
+fn check_cmd(cfg: &Config, root: &Path, show: usize, json: bool) -> Result<ExitCode> {
     let r = check::run_check(cfg, root, |i, n| progress("checking", i, n))?;
     end_progress();
+    if json {
+        println!("{}", serde_json::to_string_pretty(&r)?);
+        return Ok(if r.passed() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(1)
+        });
+    }
     println!("  recorded cases   {:>8}", r.total);
     println!(
         "  identical        {:>8}   {}",
