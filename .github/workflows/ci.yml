@@ -30,7 +30,8 @@ jobs:
           grep -q "minimal failing input: 0 bytes" /tmp/min.txt
       - name: image comparison example
         run: |
-          sudo apt-get update >/dev/null && sudo apt-get install -y imagemagick python3-pil >/dev/null
+          for i in 1 2 3; do sudo apt-get update && break; sleep 10; done
+          sudo apt-get install -y imagemagick python3-pil
           TD=$PWD/target/release/tests-decide sh examples/image-diff/run.sh | tee /tmp/img.txt
           grep -q "output=image :.*identical 100" /tmp/img.txt
           grep -q "output=image bug:.*differing 97" /tmp/img.txt
@@ -47,7 +48,8 @@ jobs:
       - run: cargo build --release
       - name: README numbers for jq against jaq
         run: |
-          sudo apt-get update >/dev/null && sudo apt-get install -y jq >/dev/null
+          for i in 1 2 3; do sudo apt-get update && break; sleep 10; done
+          sudo apt-get install -y jq
           PATH=$PWD/target/release:$PATH sh examples/jq-vs-jaq/run.sh | tee /tmp/jq.txt
           # Structure, strings and types match; number formatting is where they differ.
           grep -q "strings .*identical 1000" /tmp/jq.txt
