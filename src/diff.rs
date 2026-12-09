@@ -129,6 +129,42 @@ fn image_diff(a: &[u8], b: &[u8], tol: u8) -> Option<String> {
     ))
 }
 
+/// One PNG: original | difference | rewrite. In the middle panel matching pixels are dimmed
+/// and differing ones are solid red. None when the images cannot be decoded, differ in size,
+/// or would make a picture too big to be useful.
+pub fn visual_diff(a: &[u8], b: &[u8], tol: u8) -> Option<Vec<u8>> {
+    let (ia, ib) = (
+        image::load_from_memory(a).ok()?.to_rgba8(),
+        image::load_from_memory(b).ok()?.to_rgba8(),
+    );
+    let (w, h) = ia.dimensions();
+    if (w, h) != ib.dimensions() || u64::from(w) * u64::from(h) > 4_000_000 {
+        return None;
+    }
+    const GAP: u32 = 4;
+    let mut out = image::RgbaImage::from_pixel(3 * w + 2 * GAP, h, image::Rgba([40, 40, 40, 255]));
+    for y in 0..h {
+        for x in 0..w {
+            let (pa, pb) = (ia.get_pixel(x, y).0, ib.get_pixel(x, y).0);
+            let d = (0..4).map(|i| pa[i].abs_diff(pb[i])).max().unwrap_or(0);
+            let same = d <= tol || (pa[3] == 0 && pb[3] == 0);
+            let mid = if same {
+                let g =
+                    ((u32::from(pa[0]) + u32::from(pa[1]) + u32::from(pa[2])) / 3 / 4 + 100) as u8;
+                [g, g, g, 255]
+            } else {
+                [255, 0, 0, 255]
+            };
+            out.put_pixel(x, y, image::Rgba(pa));
+            out.put_pixel(x + w + GAP, y, image::Rgba(mid));
+            out.put_pixel(x + 2 * (w + GAP), y, image::Rgba(pb));
+        }
+    }
+    let mut buf = std::io::Cursor::new(Vec::new());
+    out.write_to(&mut buf, image::ImageFormat::Png).ok()?;
+    Some(buf.into_inner())
+}
+
 /// Index of the first differing byte (or the shorter length).
 pub fn first_difference(a: &[u8], b: &[u8]) -> usize {
     a.iter()
@@ -252,6 +288,19 @@ mod tests {
             ..c
         };
         assert!(compare(&t, &with_out(a), &with_out(b)).is_empty());
+    }
+
+    #[test]
+    fn visual_diff_has_three_panels() {
+        let a = png(&[[1, 2, 3, 255]; 6], 3);
+        let mut px = [[1, 2, 3, 255]; 6];
+        px[4] = [200, 2, 3, 255];
+        let b = png(&px, 3);
+        let v = visual_diff(&a, &b, 0).unwrap();
+        let img = image::load_from_memory(&v).unwrap().to_rgba8();
+        assert_eq!(img.dimensions(), (3 * 3 + 8, 2));
+        assert_eq!(img.get_pixel(3 + 4 + 1, 1).0, [255, 0, 0, 255]); // the differing pixel, middle panel
+        assert!(visual_diff(&a, &png(&[[0; 4]; 2], 1), 0).is_none()); // size differs
     }
 
     #[test]
