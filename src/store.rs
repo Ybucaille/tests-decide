@@ -112,7 +112,13 @@ pub fn save(root: &Path, recs: &[Recording]) -> Result<()> {
         for r in recs {
             // Paths are stored relative to the config directory, so a recording is portable.
             let mut case = r.case.clone();
-            if let Ok(rel) = case.path.strip_prefix(root) {
+            // A path that climbs out of the directory (`../data/x`) would break once the
+            // directory is moved, so only paths that stay inside are made relative.
+            if let Ok(rel) = case.path.strip_prefix(root)
+                && !rel
+                    .components()
+                    .any(|c| matches!(c, std::path::Component::ParentDir))
+            {
                 case.path = rel.to_path_buf();
             }
             serde_json::to_writer(

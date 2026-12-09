@@ -56,7 +56,7 @@ fn identical_rewrite_passes_and_gets_a_green_badge() {
     assert_eq!(p.code(&["record"]), 0);
     let out = p.run(&["check"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-    assert!(text(&out).contains("identical"));
+    assert!(text(&out).contains("✓"), "{}", text(&out));
     assert_eq!(p.code(&["badge", "--out", "b.svg"]), 0);
     let svg = std::fs::read_to_string(p.path("b.svg")).unwrap();
     assert!(svg.contains("40/40 identical"), "{svg}");
@@ -133,6 +133,66 @@ fn replace_hides_only_what_it_names() {
     // The original prints no pid line, so the rewrite's extra line must still be caught.
     assert_eq!(p.code(&["record"]), 0);
     assert_eq!(p.code(&["check"]), 1);
+
+    // When only the number differs, the filter makes it pass.
+    let q = Proof::new(
+        "replace-ok",
+        "cat {input}; echo pid 9",
+        "[compare]\nreplace = [{ pattern = \"pid \\\\d+\", with = \"pid N\" }]\n",
+    );
+    let toml = std::fs::read_to_string(q.path("tests-decide.toml")).unwrap();
+    std::fs::write(
+        q.path("tests-decide.toml"),
+        toml.replace("run = \"cat {input}\"", "run = \"cat {input}; echo pid 1\""),
+    )
+    .unwrap();
+    assert_eq!(q.code(&["record"]), 0);
+    assert_eq!(q.code(&["check"]), 0);
+}
+
+#[test]
+fn minimize_respects_min_bytes() {
+    let p = Proof::new("minbytes", "cat {input}; echo", "");
+    assert_eq!(p.code(&["record"]), 0);
+    // Every case differs (an extra newline), including the empty one.
+    let m = p.run(&["minimize"]);
+    assert!(
+        text(&m).contains("minimal failing input: 0 bytes"),
+        "{}",
+        text(&m)
+    );
+    let m = p.run(&["minimize", "--min-bytes", "1"]);
+    assert!(
+        text(&m).contains("minimal failing input: 1 bytes"),
+        "{}",
+        text(&m)
+    );
+    assert_eq!(p.code(&["minimize", "--case", "0", "--min-bytes", "1"]), 2);
+}
+
+#[test]
+fn inputs_outside_the_config_directory_keep_working() {
+    let base = std::env::temp_dir().join(format!("td-e2e-outside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join("data")).unwrap();
+    std::fs::create_dir_all(base.join("proj")).unwrap();
+    std::fs::write(base.join("data/a.txt"), "hello").unwrap();
+    std::fs::write(
+        base.join("proj/tests-decide.toml"),
+        "[original]\nrun = \"cat {input}\"\n[rewrite]\nrun = \"cat {input}\"\n[cases]\ninputs = \"../data/*.txt\"\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        Command::new(bin())
+            .args(args)
+            .current_dir(base.join("proj"))
+            .status()
+            .unwrap()
+            .code()
+    };
+    assert_eq!(run(&["record"]), Some(0));
+    assert_eq!(run(&["check"]), Some(0));
+    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -154,7 +214,13 @@ fn recordings_survive_moving_the_directory() {
     assert_eq!(p.code(&["record"]), 0);
     let moved = std::env::temp_dir().join(format!("td-e2e-moved-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&moved);
+    let rec = std::fs::read_to_string(p.path(".tests-decide/recordings.jsonl")).unwrap();
+    assert!(
+        !rec.contains(p.dir.to_str().unwrap()),
+        "absolute path in the recording"
+    );
     copy_dir(&p.dir, &moved);
+    std::fs::remove_dir_all(&p.dir).unwrap(); // the original location must not be needed
     let code = Command::new(bin())
         .arg("check")
         .current_dir(&moved)

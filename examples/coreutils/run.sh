@@ -2,14 +2,14 @@
 # Reproduces the "Results" table of the README: GNU coreutils vs uutils.
 # A command may contain `@UU@ ` where the uutils binary goes (default: at the start).
 # Needs: tests-decide and uutils' multicall binary on PATH as `coreutils`
-#   cargo install coreutils --version 0.13.0 --locked --no-default-features --features "cat wc cut base64 tr fold nl tac od sort uniq head tail expand unexpand md5sum sha256sum sha1sum cksum paste"
+#   cargo install coreutils --version 0.13.0 --locked --no-default-features --features "cat wc cut base64 tr fold nl tac od sort uniq head tail expand unexpand md5sum sha256sum cksum paste"
 set -eu
 TD=${TD:-tests-decide}
 UU=${UU:-coreutils}
-work=$(mktemp -d)
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 check() { # name kind stdin gnu-command (uutils = same command prefixed with $UU)
   case "$4" in *@UU@*) ;; *) set -- "$1" "$2" "$3" "@UU@ $4" ;; esac
-  orig=$(printf '%s' "$4" | sed 's/@UU@ //'); rew=$(printf '%s' "$4" | sed "s|@UU@ |$UU |")
+  orig="${4%%@UU@ *}${4#*@UU@ }"; rew="${4%%@UU@ *}$UU ${4#*@UU@ }"
   d="$work/$1"; mkdir -p "$d"
   cat > "$d/tests-decide.toml" <<TOML
 [original]

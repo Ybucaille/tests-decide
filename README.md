@@ -129,7 +129,7 @@ The `wc` cases differ in the word count: GNU `wc` 9.4 does not count a non-print
 | `s/a/$/g` | `'a' '$$'` | **1000 / 1000** ✓ |
 | `s/x*/-/g` | `'x*' '-'` | 318 / 1000 ✗ |
 
-Only the pattern that can match the empty string differs. `tests-decide minimize --min-bytes 1` shrinks a failing case to its essence: the input `\n` gives `-\n` with sed and `-\n-` with sd, because sd also matches the empty string after the final newline and sed does not. The empty input shows the same thing (sed prints nothing, sd prints `-`).
+Only the pattern that can match the empty string differs. `tests-decide minimize --case 2 --min-bytes 1` (case #0 is the empty input) shrinks a failing case to its essence: the input `\n` gives `-\n` with sed and `-\n-` with sd, because sd also matches the empty string after the final newline and sed does not. The empty input shows the same thing (sed prints nothing, sd prints `-`).
 
 ### jq against jaq
 

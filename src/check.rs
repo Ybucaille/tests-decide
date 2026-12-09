@@ -186,12 +186,21 @@ pub fn minimize(
     let recs = store::load(root)?;
     let mut runs = 0usize;
     let start = match case {
-        Some(i) => recs
-            .get(i)
-            .ok_or_else(|| anyhow::anyhow!("no case {i} (there are {})", recs.len()))?,
+        Some(i) => {
+            let r = recs
+                .get(i)
+                .ok_or_else(|| anyhow::anyhow!("no case {i} (there are {})", recs.len()))?;
+            if (r.case.len as usize) < min_bytes {
+                bail!(
+                    "case {i} has {} bytes, below --min-bytes {min_bytes}",
+                    r.case.len
+                );
+            }
+            r
+        }
         None => {
             let mut found = None;
-            for r in &recs {
+            for r in recs.iter().filter(|r| r.case.len as usize >= min_bytes) {
                 let got = run::run(&cfg.rewrite, &r.case.path, root)?;
                 runs += 1;
                 if !diff::compare(&cfg.compare, &r.outcome, &got).is_empty() {
@@ -227,7 +236,10 @@ pub fn minimize(
         Ok(if d.is_empty() { None } else { Some(d) })
     };
     if differs(&data, &mut runs)?.is_none() {
-        bail!("case {} no longer differs", start.case.name);
+        bail!(
+            "case {} does not differ when re-run (is the original deterministic?)",
+            start.case.name
+        );
     }
     let mut minimal = true;
     if min_bytes == 0 && !data.is_empty() && differs(&[], &mut runs)?.is_some() {

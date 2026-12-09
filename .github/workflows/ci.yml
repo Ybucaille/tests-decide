@@ -84,5 +84,6 @@ jobs:
       - name: README numbers for sd against sed
         run: |
           PATH=$PWD/target/release:$PATH sh examples/sd-vs-sed/run.sh | tee /tmp/sd.txt
-          test "$(grep -c "identical 1000" /tmp/sd.txt)" = 6
-          grep -q "emptymatch .*identical 318" /tmp/sd.txt
+          sed --version | head -1 | grep -q "sed (GNU sed) 4.9"
+          test "$(grep -c "identical 1000 ✓" /tmp/sd.txt)" = 6
+          grep -Eq "emptymatch .*identical 318 *$" /tmp/sd.txt
