@@ -19,7 +19,7 @@
 > No model inside, no tolerance thresholds, no "close enough".
 
 <p align="center">
-  <img src="docs/assets/hero.svg" width="880" alt="tests-decide check on GNU wc vs uutils wc: 1000 cases, 316 identical, 684 differing; the first difference is a single 0xc1 byte counted as a word by one and not the other">
+  <img src="docs/assets/hero.svg" width="880" alt="tests-decide check on GNU wc 9.4 vs uutils wc: 1000 cases, 316 identical, 684 differing; the first difference is a single 0xc1 byte that GNU wc 9.4 fails to count as a word, a GNU bug fixed in 9.5">
 </p>
 
 **Contents:** [Why](#why) · [Install](#install) · [Try it in 60 seconds](#try-it-in-60-seconds) · [Results](#results) · [How it works](#how-it-works) · [Configuration](#configuration) · [Use it with an agent](#use-it-with-an-agent) · [Roadmap](#roadmap) · [Limits](#limits) · [Sponsors](#sponsors) · [License](#license)
@@ -30,7 +30,7 @@
 - **Black-box.** The original can be a binary from 2009, a shell pipeline, a Python script or a closed-source tool. If it runs, it can be the oracle.
 - **Any target language.** Rust, Zig, Go, C, TypeScript. tests-decide only sees processes.
 - **Reproducible.** Generated inputs come from a fixed seed, recordings are plain JSON lines, and every case is hashed: if an input changes after recording, `check` refuses to run.
-- **Finds real divergences.** On its first run it found one between GNU `wc` and uutils `wc` ([Results](#results)).
+- **Finds real divergences.** On its first run, with no hint, it rediscovered a word-counting bug in GNU `wc` 9.4, fixed upstream in 9.5 ([Results](#results)).
 
 ## Install
 
@@ -92,9 +92,9 @@ GNU coreutils 9.4 against [uutils coreutils](https://github.com/uutils/coreutils
 | `tac` | text lines | **1000 / 1000** ✓ |
 | `od -c` | random bytes | **1000 / 1000** ✓ |
 | `wc` (stdin) | text lines | **1000 / 1000** ✓ |
-| `wc FILE` | random bytes | **316 / 1000** ✗ |
+| `wc FILE` | random bytes | **316 / 1000** ✗ GNU 9.4 bug, see below |
 
-The `wc` difference is in the word count. GNU `wc` 9.4 does not count a lone non-printable byte (such as `0x00`, `0x7f` or `0xc1`) as a word, and uutils does. Text input matches on every case. Whether this is a bug or an intended difference from newer GNU releases is still to be checked upstream.
+The `wc` cases differ in the word count: GNU `wc` 9.4 does not count a non-printable byte (such as `0x00`, `0x7f` or `0xc1`) as part of a word, and uutils does. Here uutils is right. This is a known GNU bug, fixed in coreutils 9.5 ([NEWS](https://lists.gnu.org/archive/html/coreutils-announce/2024-03/msg00000.html): "wc no longer fails to count unprintable characters as parts of words"), and Ubuntu 24.04 still ships 9.4. That is the point of an oracle: it tells you *that* two programs differ and exactly where, and you decide which one is wrong. Before calling a difference a bug in the rewrite, check that the original is the version you mean to match.
 
 ## How it works
 
