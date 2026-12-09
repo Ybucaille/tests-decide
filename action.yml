@@ -1,0 +1,33 @@
+name: tests-decide
+description: Prove a rewrite behaves exactly like the original (black-box, byte for byte) and write a proof badge.
+branding:
+  icon: check-circle
+  color: green
+inputs:
+  working-directory:
+    description: Directory that contains tests-decide.toml
+    default: "."
+  badge:
+    description: Path of the SVG badge to write (empty to skip)
+    default: "tests-decide-badge.svg"
+  record:
+    description: Run `tests-decide record` before `check` (needs the original available in CI)
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+    # Installs the tests-decide that ships with the ref you wrote after `uses:`.
+    - shell: bash
+      run: cargo install --locked --path "$GITHUB_ACTION_PATH"
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RECORD: ${{ inputs.record }}
+        BADGE: ${{ inputs.badge }}
+      run: |
+        if [ "$RECORD" = "true" ]; then tests-decide record; fi
+        status=0
+        tests-decide check || status=$?
+        if [ -n "$BADGE" ] && [ "$status" -le 1 ]; then tests-decide badge --out "$BADGE"; fi
+        exit $status

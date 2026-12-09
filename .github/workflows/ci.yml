@@ -16,3 +16,16 @@ jobs:
           cd examples/planted-bug
           ../../target/release/tests-decide record
           if ../../target/release/tests-decide check; then echo "planted bug was NOT caught"; exit 1; fi
+      - name: badge and MCP smoke test
+        run: |
+          cd examples/planted-bug
+          ../../target/release/tests-decide badge --out /tmp/badge.svg
+          grep -q "15/1000 differ" /tmp/badge.svg
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"check","arguments":{"show":1}}}' \
+            | ../../target/release/tests-decide mcp | grep -q '\\"done\\": false'
+      - name: image comparison example
+        run: |
+          sudo apt-get update >/dev/null && sudo apt-get install -y imagemagick python3-pil >/dev/null
+          TD=$PWD/target/release/tests-decide sh examples/image-diff/run.sh | tee /tmp/img.txt
+          grep -q "output=image :.*identical 100" /tmp/img.txt
+          grep -q "output=image bug:.*differing 97" /tmp/img.txt

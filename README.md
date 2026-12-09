@@ -11,7 +11,7 @@
 <a href="https://github.com/Ybucaille/tests-decide/stargazers"><img src="https://img.shields.io/github/stars/Ybucaille/tests-decide?style=flat&colorA=0d1117&colorB=3fb950&label=stars" alt="GitHub stars"></a>
 <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-0d1117?style=flat&colorA=0d1117&colorB=3fb950" alt="MIT or Apache-2.0"></a>
 <a href="https://ko-fi.com/pivuche"><img src="https://img.shields.io/badge/support-ko--fi-0d1117?style=flat&colorA=0d1117&colorB=db61a2" alt="Support on Ko-fi"></a>
-<img src="https://img.shields.io/badge/status-v0.1%20early-0d1117?style=flat&colorA=0d1117&colorB=d29922" alt="status: v0.1, early">
+<img src="https://img.shields.io/badge/status-v0.2%20early-0d1117?style=flat&colorA=0d1117&colorB=d29922" alt="status: v0.2, early">
 </p>
 
 > Coding agents made rewriting cheap. The hard part is the question that comes after: **is it the same program?**
@@ -125,13 +125,32 @@ generate = { kind = "bytes", count = 5000, max_size = "1MiB", seed = 42 }   # ki
 stdout = "exact"            # exact | ignore
 stderr = "exact"
 exit_code = "exact"
+output = "exact"            # the file the program writes to {output}: exact | image | ignore
+image_tolerance = 0         # output = "image" only: allowed difference per colour channel (0-255)
 ```
+
+**Programs that write a file** (an image renderer, a compressor, an exporter): put `{output}` in the command. tests-decide replaces it with a fresh path, named `output_name` (default `out.bin`, set `output_name = "out.png"` when the tool picks the format from the extension), and compares the file afterwards. With `output = "image"` both files are decoded (PNG, BMP) and compared pixel by pixel, so two PNG encoders that draw the same picture pass, and a real difference is reported at its first pixel: `333 of 333 pixels differ (largest channel delta 248.0 of 255); first at x=0, y=0: original rgba[…], rewrite rgba[…]`. See [`examples/image-diff/run.sh`](examples/image-diff/run.sh).
 
 | Command | What it does |
 |---|---|
 | `tests-decide init` | Write a starter `tests-decide.toml` |
 | `tests-decide record` | Run the original on every case and save what it did |
 | `tests-decide check [--show N]` | Replay on the rewrite, print the first N differing cases, exit 1 if any differ |
+| `tests-decide badge [-o FILE]` | Write an SVG proof badge from the last `check` |
+| `tests-decide mcp` | Serve `record` and `check` as MCP tools on stdio |
+
+### Proof badge and GitHub Action
+
+`tests-decide badge` turns the last `check` into a flat SVG (`1000/1000 identical` in green, `15/1000 differ` in red). It is generated locally from the report in `.tests-decide/report.json`: no service, nothing to host. Commit it, or let CI publish it:
+
+```yaml
+- uses: Ybucaille/tests-decide@main
+  with:
+    working-directory: .
+    badge: docs/proof.svg      # then commit or upload this file
+```
+
+The action installs tests-decide, runs `record` (the original must be available in CI; set `record: "false"` to use a committed recording), runs `check`, writes the badge, and fails the job when anything differs. This action is not yet exercised by this repository's CI.
 
 ## Use it with an agent
 
@@ -143,16 +162,22 @@ Run `tests-decide init`, set [original] to the original command and [rewrite] to
 You are done only when `tests-decide check` exits 0. When a case differs, fix the cause in the port: never edit the recording or the config to make it pass.
 ```
 
-An MCP server, so agents can call `record`, `check` and `explain_diff` as tools, is planned for v0.2.
+Or give the agent tools instead of a shell command. `tests-decide mcp` is an MCP server (stdio) with two tools:
+
+```json
+{ "mcpServers": { "tests-decide": { "command": "tests-decide", "args": ["mcp", "--config", "tests-decide.toml"] } } }
+```
+
+`record` runs the original on every case. `check` replays the rewrite and returns `done: true` only when every case is identical; otherwise it returns the first differing cases with the first differing byte and tells the agent to fix the rewrite, not the recording. Claude Code: `claude mcp add tests-decide -- tests-decide mcp`.
 
 ## Roadmap
 
 | | Feature |
 |---|---|
 | ✅ v0.1 | `init`, `record`, `check`; stdout, stderr and exit code, byte for byte; seeded generator; timeouts; CI gate |
-| 🔜 v0.2 | Output files compared too; lockfile with versions and hashes; crates.io and prebuilt binaries |
-| 🔜 v0.3 | `image-exact` with a visual diff (original, diff, rewrite) for renderers and game engines; SVG proof badges with a GitHub Action |
-| 🔜 v0.4 | MCP server; `trace` mode for step-by-step state (emulators, physics, VMs); Windows |
+| ✅ v0.2 (in progress) | Output files compared (`{output}`), pixel comparison for PNG and BMP, SVG proof badge, GitHub Action, MCP server |
+| 🔜 next | Visual diff image (original, diff, rewrite); animated frames and video; lockfile with versions and hashes; crates.io and prebuilt binaries |
+| 🔜 later | `trace` mode for step-by-step state (emulators, physics, VMs); Windows |
 
 ## Limits
 
