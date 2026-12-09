@@ -1,12 +1,15 @@
+mod badge;
+mod check;
 mod config;
 mod diff;
 mod generate;
+mod mcp;
 mod run;
 mod store;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
-use config::{CONFIG_FILE, Config, Mode};
+use config::{CONFIG_FILE, Config};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -39,6 +42,16 @@ enum Cmd {
         #[arg(long, default_value_t = 5)]
         show: usize,
     },
+    /// Write an SVG proof badge from the last `check` (run `check` first).
+    Badge {
+        /// Where to write the SVG.
+        #[arg(short, long, default_value = "tests-decide-badge.svg")]
+        out: PathBuf,
+        #[arg(long, default_value = "tests-decide")]
+        label: String,
+    },
+    /// Serve `record` and `check` as MCP tools on stdio, for coding agents.
+    Mcp,
 }
 
 fn main() -> ExitCode {
@@ -70,17 +83,43 @@ fn real_main() -> Result<ExitCode> {
         }
         Cmd::Record => {
             let (cfg, root) = load(&cli.config)?;
-            record(&cfg, &root)?;
+            let r = record(&cfg, &root, progress)?;
+            end_progress();
+            println!(
+                "recorded {} cases from the original into {}",
+                r.recorded,
+                store::RECORDINGS
+            );
+            if r.timeouts > 0 {
+                println!(
+                    "warning: {} cases timed out on the original; they are kept and must time out on the rewrite too",
+                    r.timeouts
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Badge { out, label } => {
+            let (_, root) = load(&cli.config)?;
+            let p = root.join(check::REPORT_FILE);
+            let text = std::fs::read_to_string(&p)
+                .with_context(|| format!("no {} (run `tests-decide check` first)", p.display()))?;
+            let report: check::Report = serde_json::from_str(&text)?;
+            std::fs::write(&out, badge::svg(&label, &report))?;
+            println!("wrote {} ({})", out.display(), badge::message(&report).0);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Mcp => {
+            mcp::serve(&cli.config)?;
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Check { show } => {
             let (cfg, root) = load(&cli.config)?;
-            check(&cfg, &root, show)
+            check_cmd(&cfg, &root, show)
         }
     }
 }
 
-fn load(path: &Path) -> Result<(Config, PathBuf)> {
+pub fn load(path: &Path) -> Result<(Config, PathBuf)> {
     let cfg = Config::load(path)?;
     let root = path
         .parent()
@@ -93,7 +132,16 @@ fn load(path: &Path) -> Result<(Config, PathBuf)> {
     Ok((cfg, root))
 }
 
-fn record(cfg: &Config, root: &Path) -> Result<()> {
+pub struct Recorded {
+    pub recorded: usize,
+    pub timeouts: usize,
+}
+
+pub fn record(
+    cfg: &Config,
+    root: &Path,
+    mut tick: impl FnMut(&str, usize, usize),
+) -> Result<Recorded> {
     let cases = store::materialize_cases(cfg, root)?;
     if cases.is_empty() {
         bail!("no cases: `inputs` matched no file and nothing was generated");
@@ -109,86 +157,50 @@ fn record(cfg: &Config, root: &Path) -> Result<()> {
             case: c.clone(),
             outcome: out,
         });
-        progress("recording", i + 1, cases.len());
+        tick("recording", i + 1, cases.len());
     }
-    end_progress();
     store::save(root, &recs)?;
-    println!(
-        "recorded {} cases from the original into {}",
-        recs.len(),
-        store::RECORDINGS
-    );
-    if timeouts > 0 {
-        println!(
-            "warning: {timeouts} cases timed out on the original; they are kept and must time out on the rewrite too"
-        );
-    }
-    Ok(())
+    // A recording from another run makes the old report meaningless.
+    let _ = std::fs::remove_file(root.join(check::REPORT_FILE));
+    Ok(Recorded {
+        recorded: recs.len(),
+        timeouts,
+    })
 }
 
-fn check(cfg: &Config, root: &Path, show: usize) -> Result<ExitCode> {
-    let recs = store::load(root)?;
-    let mut failures = Vec::new();
-    for (i, r) in recs.iter().enumerate() {
-        if store::sha256_file(&r.case.path)? != r.case.sha256 {
-            bail!(
-                "case {} changed since it was recorded; run `tests-decide record` again",
-                r.case.path.display()
-            );
-        }
-        let got = run::run(&cfg.rewrite, &r.case.path, root)?;
-        let diffs = diff::compare(&cfg.compare, &r.outcome, &got);
-        if !diffs.is_empty() {
-            failures.push((r, diffs));
-        }
-        progress("checking", i + 1, recs.len());
-    }
+fn check_cmd(cfg: &Config, root: &Path, show: usize) -> Result<ExitCode> {
+    let r = check::run_check(cfg, root, |i, n| progress("checking", i, n))?;
     end_progress();
-
-    let total = recs.len();
-    let bad = failures.len();
-    println!("  recorded cases   {total:>8}");
+    println!("  recorded cases   {:>8}", r.total);
     println!(
         "  identical        {:>8}   {}",
-        total - bad,
-        if bad == 0 { "✓" } else { "" }
+        r.identical,
+        if r.passed() { "✓" } else { "" }
     );
-    println!("  differing        {bad:>8}");
-    println!("  compared         {}", describe(&cfg.compare));
-
-    for (r, diffs) in failures.iter().take(show) {
+    println!("  differing        {:>8}", r.differing);
+    println!("  compared         {}", r.compared);
+    for f in r.failures.iter().take(show) {
         println!();
-        println!("✗ {}", r.case.label());
-        for d in diffs {
+        println!("✗ {}", f.case);
+        for d in &f.diffs {
             println!("{d}");
         }
     }
-    if bad > show {
-        println!("\n… and {} more (use --show N)", bad - show);
+    let shown = r.failures.len().min(show);
+    if r.differing > shown {
+        println!("\n… and {} more (use --show N)", r.differing - shown);
+        if r.differing > r.failures.len() && show > r.failures.len() {
+            println!(
+                "(only the first {} are kept in the report)",
+                check::MAX_KEPT
+            );
+        }
     }
-    Ok(if bad == 0 {
+    Ok(if r.passed() {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
     })
-}
-
-fn describe(c: &config::Compare) -> String {
-    let mut v = Vec::new();
-    for (name, m) in [
-        ("stdout", c.stdout),
-        ("stderr", c.stderr),
-        ("exit code", c.exit_code),
-    ] {
-        if m == Mode::Exact {
-            v.push(name);
-        }
-    }
-    if v.is_empty() {
-        "nothing (every comparison is set to ignore)".into()
-    } else {
-        format!("{}, byte for byte", v.join(", "))
-    }
 }
 
 fn progress(what: &str, i: usize, n: usize) {
