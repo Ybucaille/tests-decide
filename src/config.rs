@@ -77,7 +77,7 @@ pub enum GenKind {
     /// Printable ASCII lines, with some tabs, empty lines and a missing final newline sometimes.
     Lines,
     /// Valid JSON documents (nested arrays and objects, escapes, unicode, large and tiny
-    /// numbers), roughly `max_size` bytes at most. The first case is empty, which is not JSON.
+    /// numbers), about `max_size` bytes (it can overshoot by a few dozen). Only the first case is empty, which is not JSON.
     Json,
 }
 

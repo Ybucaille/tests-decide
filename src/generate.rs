@@ -33,6 +33,12 @@ pub fn generate(g: &Generate) -> Vec<Vec<u8>> {
             _ if rng.below(4) == 0 => rng.below(17) as usize,
             _ => rng.below(g.max_size.0 as u64 + 1) as usize,
         };
+        // Only the first case is empty for JSON: an empty file is not a document.
+        let len = if g.kind == GenKind::Json && i > 0 {
+            len.max(1)
+        } else {
+            len
+        };
         out.push(match g.kind {
             GenKind::Bytes => bytes(&mut rng, len),
             GenKind::Lines => lines(&mut rng, len),
@@ -75,23 +81,30 @@ fn json(rng: &mut Rng, len: usize) -> Vec<u8> {
         return Vec::new();
     }
     let mut out = String::new();
-    let mut budget = len as i64;
-    value(rng, 0, &mut budget, &mut out);
+    value(rng, 0, len, &mut out);
     if rng.below(4) == 0 {
         out.push('\n');
     }
     out.into_bytes()
 }
 
-fn value(rng: &mut Rng, depth: u32, budget: &mut i64, out: &mut String) {
-    let before = out.len();
-    // Containers only while there is room and depth left; leaves otherwise.
-    let kind = if depth >= 5 || *budget < 8 {
+/// Appends one value. `limit` is the target size of the whole document: containers keep
+/// adding children until `out` gets close to it, so `max_size` is actually reached, and
+/// leaves are short when little room is left. Sizes can overshoot by a few dozen bytes.
+fn value(rng: &mut Rng, depth: u32, limit: usize, out: &mut String) {
+    let room = limit.saturating_sub(out.len());
+    // The root is a container whenever it fits, so large cases are large.
+    let kind = if room < 8 {
+        0
+    } else if depth == 0 {
+        5 + rng.below(3)
+    } else if depth >= 5 {
         rng.below(5)
     } else {
         rng.below(8)
     };
     match kind {
+        0 if room < 8 => out.push('0'),
         0 => out.push_str("null"),
         1 => out.push_str(if rng.below(2) == 0 { "true" } else { "false" }),
         2 => number(rng, out),
@@ -99,31 +112,30 @@ fn value(rng: &mut Rng, depth: u32, budget: &mut i64, out: &mut String) {
         5 | 6 => {
             out.push('[');
             let mut first = true;
-            while *budget > 4 && rng.below(6) != 0 {
+            while out.len() + 4 < limit && (depth == 0 || rng.below(6) != 0) {
                 if !first {
                     out.push(',');
                 }
                 first = false;
-                value(rng, depth + 1, budget, out);
+                value(rng, depth + 1, limit, out);
             }
             out.push(']');
         }
         _ => {
             out.push('{');
             let mut first = true;
-            while *budget > 6 && rng.below(6) != 0 {
+            while out.len() + 6 < limit && (depth == 0 || rng.below(6) != 0) {
                 if !first {
                     out.push(',');
                 }
                 first = false;
                 string(rng, out);
                 out.push(':');
-                value(rng, depth + 1, budget, out);
+                value(rng, depth + 1, limit, out);
             }
             out.push('}');
         }
     }
-    *budget -= (out.len() - before) as i64;
 }
 
 fn number(rng: &mut Rng, out: &mut String) {
@@ -184,9 +196,19 @@ mod tests {
         };
         let cases = generate(&g);
         assert!(cases[0].is_empty());
-        for c in cases[1..].iter().filter(|c| !c.is_empty()) {
-            serde_json::from_slice::<serde_json::Value>(c)
-                .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(c)));
+        assert!(cases[1..].iter().all(|c| !c.is_empty()));
+        assert!(cases.iter().all(|c| c.len() <= 2000 + 120), "overshoot");
+        assert!(
+            cases[2].len() >= 1500,
+            "the max-size case should be large: {}",
+            cases[2].len()
+        );
+        // 1e309 and up is valid JSON but beyond f64, which serde_json refuses: clamp for the check.
+        let big = regex::bytes::Regex::new(r"1e3[0-9]{2}").unwrap();
+        for c in &cases[1..] {
+            let c = big.replace_all(c, &b"1e300"[..]);
+            serde_json::from_slice::<serde_json::Value>(&c)
+                .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&c)));
         }
     }
 
