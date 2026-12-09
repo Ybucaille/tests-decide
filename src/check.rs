@@ -180,6 +180,7 @@ pub fn minimize(
     root: &Path,
     case: Option<usize>,
     max_runs: usize,
+    min_bytes: usize,
 ) -> Result<Minimized> {
     lock::verify(root, &cfg.lock_path, &cfg.raw)?;
     let recs = store::load(root)?;
@@ -229,7 +230,7 @@ pub fn minimize(
         bail!("case {} no longer differs", start.case.name);
     }
     let mut minimal = true;
-    if !data.is_empty() && differs(&[], &mut runs)?.is_some() {
+    if min_bytes == 0 && !data.is_empty() && differs(&[], &mut runs)?.is_some() {
         data.clear();
     }
     let mut n = 2usize;
@@ -245,7 +246,7 @@ pub fn minimize(
             let end = (i + chunk).min(data.len());
             let mut trial = data[..i].to_vec();
             trial.extend_from_slice(&data[end..]);
-            if differs(&trial, &mut runs)?.is_some() {
+            if trial.len() >= min_bytes && differs(&trial, &mut runs)?.is_some() {
                 data = trial;
                 n = (n - 1).max(2);
                 reduced = true;
@@ -261,7 +262,7 @@ pub fn minimize(
         }
     }
     // A single remaining byte may still be removable.
-    if data.len() == 1 && minimal && differs(&[], &mut runs)?.is_some() {
+    if min_bytes == 0 && data.len() == 1 && minimal && differs(&[], &mut runs)?.is_some() {
         data.clear();
     }
     let dir = root.join(store::DIR).join("min");
@@ -323,12 +324,12 @@ mod tests {
         std::fs::write(root.join("tests-decide.toml"), toml).unwrap();
         let (cfg, root) = crate::load(&root.join("tests-decide.toml")).unwrap();
         crate::record(&cfg, &root, false, |_, _, _| {}).unwrap();
-        let m = minimize(&cfg, &root, None, 2000).unwrap();
+        let m = minimize(&cfg, &root, None, 2000, 0).unwrap();
         assert_eq!(m.bytes, 1, "{m:?}");
         assert!(m.minimal);
         assert_eq!(std::fs::read(root.join(&m.path)).unwrap(), b"Z");
         // A budget that is too small must say so instead of claiming minimality.
-        let m = minimize(&cfg, &root, None, 3).unwrap();
+        let m = minimize(&cfg, &root, None, 3, 0).unwrap();
         assert!(!m.minimal && m.bytes > 1, "{m:?}");
         let _ = std::fs::remove_dir_all(&root);
     }

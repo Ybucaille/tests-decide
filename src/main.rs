@@ -63,6 +63,10 @@ enum Cmd {
         /// Stop after this many runs of the rewrite (the original runs alongside).
         #[arg(long, default_value_t = 2000)]
         max_runs: usize,
+        /// Never go below this many bytes (e.g. 1 to skip the empty input, which often differs for
+        /// a boring reason).
+        #[arg(long, default_value_t = 0)]
+        min_bytes: usize,
     },
     /// Write an SVG proof badge from the last `check` (run `check` first).
     Badge {
@@ -127,9 +131,13 @@ fn real_main() -> Result<ExitCode> {
             }
             Ok(ExitCode::SUCCESS)
         }
-        Cmd::Minimize { case, max_runs } => {
+        Cmd::Minimize {
+            case,
+            max_runs,
+            min_bytes,
+        } => {
             let (cfg, root) = load(&cli.config)?;
-            let m = check::minimize(&cfg, &root, case, max_runs)?;
+            let m = check::minimize(&cfg, &root, case, max_runs, min_bytes)?;
             if m.minimal {
                 println!(
                     "minimal failing input: {} bytes (from {}, {} runs), saved to {}",

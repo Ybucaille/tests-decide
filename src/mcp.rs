@@ -103,7 +103,8 @@ fn tool(name: &str, description: &str) -> Value {
             "config": {"type": "string", "description": "Path to tests-decide.toml (default: ./tests-decide.toml)"},
             "show": {"type": "integer", "description": "How many differing cases to list (check only, default 5)"},
             "case": {"type": "integer", "description": "Recorded case index to shrink (minimize only; default: first failing)"},
-            "max_runs": {"type": "integer", "description": "Run budget (minimize only, default 300)"}
+            "max_runs": {"type": "integer", "description": "Run budget (minimize only, default 300)"},
+            "min_bytes": {"type": "integer", "description": "Smallest input to try (minimize only, default 0; use 1 to skip the empty input)"}
         }}
     })
 }
@@ -118,7 +119,13 @@ fn call(name: &str, cfg_path: &Path, show: usize, msg_args: &Value) -> Result<Va
         "minimize" => {
             let case = msg_args["case"].as_u64().map(|c| c as usize);
             let max_runs = msg_args["max_runs"].as_u64().unwrap_or(300) as usize;
-            let m = check::minimize(&cfg, &root, case, max_runs)?;
+            let m = check::minimize(
+                &cfg,
+                &root,
+                case,
+                max_runs,
+                msg_args["min_bytes"].as_u64().unwrap_or(0) as usize,
+            )?;
             Ok(json!(m))
         }
         "check" => {
