@@ -130,7 +130,7 @@ output = "exact"            # the file the program writes to {output}: exact | i
 image_tolerance = 0         # output = "image" only: allowed difference per colour channel (0-255)
 ```
 
-**Programs that write a file** (an image renderer, a compressor, an exporter): put `{output}` in the command. tests-decide replaces it with a path in an emptied scratch directory (the same path on every run), named `output_name` (default `out.bin`, set `output_name = "out.png"` when the tool picks the format from the extension), and compares the file afterwards. With `output = "image"` both files are decoded (PNG, BMP) and compared pixel by pixel, so two PNG encoders that draw the same picture pass, and a real difference is reported at its first pixel: `333 of 333 pixels differ (largest channel delta 248.0 of 255); first at x=0, y=0: original rgba[…], rewrite rgba[…]`. When pixels differ, `check` also writes a PNG for each of the first 50 failing cases (same size, up to 4 megapixels) to `.tests-decide/diffs/` with three panels, **original | difference | rewrite** (matching pixels dimmed, differing pixels red), and prints its path. See [`examples/image-diff/run.sh`](examples/image-diff/run.sh).
+**Programs that write a file** (an image renderer, a compressor, an exporter): put `{output}` in the command. tests-decide replaces it with a path in an emptied scratch directory (the same path on every run), named `output_name` (default `out.bin`, set `output_name = "out.png"` when the tool picks the format from the extension), and compares the file afterwards. With `output = "image"` both files are decoded (PNG, BMP, GIF) and compared pixel by pixel; animated GIFs must have the same number of frames and every frame is compared (`frame 2 of 3: …`), but not the frame delays, so two PNG encoders that draw the same picture pass, and a real difference is reported at its first pixel: `333 of 333 pixels differ (largest channel delta 248.0 of 255); first at x=0, y=0: original rgba[…], rewrite rgba[…]`. When pixels differ, `check` also writes a PNG for each of the first 50 failing cases (same size, up to 4 megapixels) to `.tests-decide/diffs/` with three panels, **original | difference | rewrite** (matching pixels dimmed, differing pixels red), and prints its path. See [`examples/image-diff/run.sh`](examples/image-diff/run.sh).
 
 | Command | What it does |
 |---|---|
@@ -184,7 +184,7 @@ Or give the agent tools instead of a shell command. `tests-decide mcp` is an MCP
 | ✅ v0.1 | `init`, `record`, `check`; stdout, stderr and exit code, byte for byte; seeded generator; timeouts; CI gate |
 | ✅ v0.2 (in progress) | Output files compared (`{output}`), pixel comparison for PNG and BMP, SVG proof badge, GitHub Action, MCP server |
 | ✅ v0.2 | Visual diff image, lockfile, `compare.replace` filters |
-| 🔜 next | Animated frames and video; crates.io and prebuilt binaries |
+| 🔜 next | Video frames; crates.io and prebuilt binaries |
 | 🔜 later | `trace` mode for step-by-step state (emulators, physics, VMs); Windows |
 
 ## Limits

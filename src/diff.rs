@@ -103,8 +103,45 @@ fn show8(p: [u16; 4]) -> String {
     format!("{:?}", p.map(|v| (u32::from(v) + 128) / 257))
 }
 
+fn gif_frames(data: &[u8]) -> Option<Vec<image::RgbaImage>> {
+    use image::AnimationDecoder;
+    if !data.starts_with(b"GIF8") {
+        return None;
+    }
+    let dec = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(data)).ok()?;
+    let frames = dec.into_frames().collect_frames().ok()?;
+    Some(frames.into_iter().map(|f| f.into_buffer()).collect())
+}
+
+fn encode_png(img: &image::RgbaImage) -> Vec<u8> {
+    let mut buf = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut buf, image::ImageFormat::Png)
+        .expect("encoding a PNG into memory cannot fail");
+    buf.into_inner()
+}
+
+/// Animated GIFs: same number of frames, then every frame compared as an image.
+fn gif_diff(fa: &[image::RgbaImage], fb: &[image::RgbaImage], tol: u8) -> Option<String> {
+    if fa.len() != fb.len() {
+        return Some(format!(
+            "frame count differs: original {}, rewrite {}",
+            fa.len(),
+            fb.len()
+        ));
+    }
+    fa.iter().zip(fb).enumerate().find_map(|(i, (x, y))| {
+        image_diff(&encode_png(x), &encode_png(y), tol)
+            .map(|d| format!("frame {i} of {}: {d}", fa.len()))
+    })
+}
+
 /// None when both decode to the same pixels (within `tol` per channel).
 fn image_diff(a: &[u8], b: &[u8], tol: u8) -> Option<String> {
+    if let (Some(fa), Some(fb)) = (gif_frames(a), gif_frames(b))
+        && (fa.len() > 1 || fb.len() > 1)
+    {
+        return gif_diff(&fa, &fb, tol);
+    }
     let (ia, ib) = match (image::load_from_memory(a), image::load_from_memory(b)) {
         (Ok(x), Ok(y)) => (x.to_rgba16(), y.to_rgba16()),
         (Err(e), _) => return Some(format!("original output is not a readable image: {e}")),
@@ -155,6 +192,9 @@ fn image_diff(a: &[u8], b: &[u8], tol: u8) -> Option<String> {
 /// and differing ones are solid red. None when the images cannot be decoded, differ in size,
 /// or would make a picture too big to be useful.
 pub fn visual_diff(a: &[u8], b: &[u8], tol: u8) -> Option<Vec<u8>> {
+    if gif_frames(a).is_some_and(|f| f.len() > 1) || gif_frames(b).is_some_and(|f| f.len() > 1) {
+        return None; // animated: the message names the frame instead
+    }
     let (ia, ib) = (
         image::load_from_memory(a).ok()?.to_rgba16(),
         image::load_from_memory(b).ok()?.to_rgba16(),
@@ -342,6 +382,35 @@ mod tests {
         assert_eq!(
             compare(&c, &o(b"pid 12 ok", 0), &o(b"pid 7 OK", 0)).len(),
             1
+        );
+    }
+
+    #[test]
+    fn gif_frames_are_compared_one_by_one() {
+        use image::codecs::gif::GifEncoder;
+        let gif = |colors: &[u8]| {
+            let mut out = Vec::new();
+            {
+                let mut enc = GifEncoder::new(&mut out);
+                for &c in colors {
+                    let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([c, 0, 0, 255]));
+                    enc.encode_frame(image::Frame::new(img)).unwrap();
+                }
+            }
+            out
+        };
+        let c = Compare {
+            output: OutputMode::Image,
+            ..Compare::default()
+        };
+        let a = gif(&[10, 100, 200]);
+        assert!(compare(&c, &with_out(a.clone()), &with_out(a.clone())).is_empty());
+        let d = compare(&c, &with_out(a.clone()), &with_out(gif(&[10, 100, 90])));
+        assert!(d[0].to_string().contains("frame 2 of 3"), "{}", d[0]);
+        let d = compare(&c, &with_out(a), &with_out(gif(&[10, 100])));
+        assert!(
+            d[0].to_string()
+                .contains("frame count differs: original 3, rewrite 2")
         );
     }
 
