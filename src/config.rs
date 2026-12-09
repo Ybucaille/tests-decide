@@ -76,6 +76,9 @@ pub enum GenKind {
     Bytes,
     /// Printable ASCII lines, with some tabs, empty lines and a missing final newline sometimes.
     Lines,
+    /// Valid JSON documents (nested arrays and objects, escapes, unicode, large and tiny
+    /// numbers), roughly `max_size` bytes at most. The first case is empty, which is not JSON.
+    Json,
 }
 
 #[derive(Debug, Clone, Copy)]

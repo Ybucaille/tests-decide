@@ -36,6 +36,7 @@ pub fn generate(g: &Generate) -> Vec<Vec<u8>> {
         out.push(match g.kind {
             GenKind::Bytes => bytes(&mut rng, len),
             GenKind::Lines => lines(&mut rng, len),
+            GenKind::Json => json(&mut rng, len),
         });
     }
     out
@@ -69,6 +70,89 @@ fn lines(rng: &mut Rng, len: usize) -> Vec<u8> {
     v
 }
 
+fn json(rng: &mut Rng, len: usize) -> Vec<u8> {
+    if len == 0 {
+        return Vec::new();
+    }
+    let mut out = String::new();
+    let mut budget = len as i64;
+    value(rng, 0, &mut budget, &mut out);
+    if rng.below(4) == 0 {
+        out.push('\n');
+    }
+    out.into_bytes()
+}
+
+fn value(rng: &mut Rng, depth: u32, budget: &mut i64, out: &mut String) {
+    let before = out.len();
+    // Containers only while there is room and depth left; leaves otherwise.
+    let kind = if depth >= 5 || *budget < 8 {
+        rng.below(5)
+    } else {
+        rng.below(8)
+    };
+    match kind {
+        0 => out.push_str("null"),
+        1 => out.push_str(if rng.below(2) == 0 { "true" } else { "false" }),
+        2 => number(rng, out),
+        3 | 4 => string(rng, out),
+        5 | 6 => {
+            out.push('[');
+            let mut first = true;
+            while *budget > 4 && rng.below(6) != 0 {
+                if !first {
+                    out.push(',');
+                }
+                first = false;
+                value(rng, depth + 1, budget, out);
+            }
+            out.push(']');
+        }
+        _ => {
+            out.push('{');
+            let mut first = true;
+            while *budget > 6 && rng.below(6) != 0 {
+                if !first {
+                    out.push(',');
+                }
+                first = false;
+                string(rng, out);
+                out.push(':');
+                value(rng, depth + 1, budget, out);
+            }
+            out.push('}');
+        }
+    }
+    *budget -= (out.len() - before) as i64;
+}
+
+fn number(rng: &mut Rng, out: &mut String) {
+    match rng.below(7) {
+        0 => out.push_str(&(rng.below(20) as i64 - 5).to_string()),
+        1 => out.push_str(&(rng.next_u64() >> 11).to_string()),
+        2 => out.push_str(&format!("-{}", rng.next_u64() >> 11)),
+        3 => out.push_str(&format!("{}.{}", rng.below(1000), rng.below(1000))),
+        4 => out.push_str(&format!("{}e{}", rng.below(100), rng.below(40) as i64 - 20)),
+        5 => out.push_str(&format!("1e{}", rng.below(320))),
+        _ => out.push_str(&format!("0.{}", rng.next_u64() % 1_000_000_000_000_000)),
+    }
+}
+
+fn string(rng: &mut Rng, out: &mut String) {
+    out.push('"');
+    for _ in 0..rng.below(12) {
+        match rng.below(12) {
+            0 => out.push_str("\\n"),
+            1 => out.push_str("\\\""),
+            2 => out.push_str("\\\\"),
+            3 => out.push_str(&format!("\\u{:04x}", rng.below(0xD800))),
+            4 => out.push(['é', 'ß', '漢', '😀', 'Ω'][rng.below(5) as usize]),
+            _ => out.push((b'a' + rng.below(26) as u8) as char),
+        }
+    }
+    out.push('"');
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,6 +172,22 @@ mod tests {
         assert_eq!(cases[1].len(), 1);
         assert_eq!(cases[2].len(), 300);
         assert!(cases.iter().all(|c| c.len() <= 300));
+    }
+
+    #[test]
+    fn json_cases_are_valid_json() {
+        let g = Generate {
+            kind: GenKind::Json,
+            count: 200,
+            max_size: Size(2000),
+            seed: 3,
+        };
+        let cases = generate(&g);
+        assert!(cases[0].is_empty());
+        for c in cases[1..].iter().filter(|c| !c.is_empty()) {
+            serde_json::from_slice::<serde_json::Value>(c)
+                .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(c)));
+        }
     }
 
     #[test]
