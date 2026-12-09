@@ -22,8 +22,7 @@ pub enum Diff {
 fn normalize(c: &Compare, data: &[u8]) -> Vec<u8> {
     let mut cur = data.to_vec();
     for r in &c.replace {
-        // Validated when the config is loaded.
-        if let Ok(re) = regex::bytes::Regex::new(&r.pattern) {
+        if let Some(re) = &r.re {
             cur = re.replace_all(&cur, r.with.as_bytes()).into_owned();
         }
     }
@@ -131,16 +130,22 @@ fn gif_diff(fa: &[image::RgbaImage], fb: &[image::RgbaImage], tol: u8) -> Option
     }
     fa.iter().zip(fb).enumerate().find_map(|(i, (x, y))| {
         image_diff(&encode_png(x), &encode_png(y), tol)
-            .map(|d| format!("frame {i} of {}: {d}", fa.len()))
+            .map(|d| format!("frame {} of {}: {d}", i + 1, fa.len()))
     })
 }
 
 /// None when both decode to the same pixels (within `tol` per channel).
 fn image_diff(a: &[u8], b: &[u8], tol: u8) -> Option<String> {
-    if let (Some(fa), Some(fb)) = (gif_frames(a), gif_frames(b))
-        && (fa.len() > 1 || fb.len() > 1)
-    {
-        return gif_diff(&fa, &fb, tol);
+    // An animated (or broken) GIF must be matched by a GIF, never by its first frame alone.
+    let animated = |d: &[u8]| d.starts_with(b"GIF8") && gif_frames(d).is_none_or(|f| f.len() > 1);
+    if animated(a) || animated(b) {
+        return match (gif_frames(a), gif_frames(b)) {
+            (Some(fa), Some(fb)) => gif_diff(&fa, &fb, tol),
+            _ => Some(
+                "one output is an animated or unreadable GIF and the other is not a readable GIF"
+                    .into(),
+            ),
+        };
     }
     let (ia, ib) = match (image::load_from_memory(a), image::load_from_memory(b)) {
         (Ok(x), Ok(y)) => (x.to_rgba16(), y.to_rgba16()),
@@ -375,6 +380,7 @@ mod tests {
             replace: vec![crate::config::Replace {
                 pattern: r"pid \d+".into(),
                 with: "pid N".into(),
+                re: regex::bytes::Regex::new(r"pid \d+").ok(),
             }],
             ..Compare::default()
         };
@@ -406,7 +412,17 @@ mod tests {
         let a = gif(&[10, 100, 200]);
         assert!(compare(&c, &with_out(a.clone()), &with_out(a.clone())).is_empty());
         let d = compare(&c, &with_out(a.clone()), &with_out(gif(&[10, 100, 90])));
-        assert!(d[0].to_string().contains("frame 2 of 3"), "{}", d[0]);
+        assert!(d[0].to_string().contains("frame 3 of 3"), "{}", d[0]);
+        let d = compare(
+            &c,
+            &with_out(a.clone()),
+            &with_out(png(&[[10, 0, 0, 255]; 4], 2)),
+        );
+        assert!(
+            d[0].to_string().contains("animated or unreadable GIF"),
+            "{}",
+            d[0]
+        );
         let d = compare(&c, &with_out(a), &with_out(gif(&[10, 100])));
         assert!(
             d[0].to_string()

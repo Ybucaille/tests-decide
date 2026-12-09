@@ -165,8 +165,12 @@ pub struct Replace {
     /// Regular expression (Rust regex syntax), matched on bytes.
     pub pattern: String,
     /// Replacement text; `$1` refers to the first group.
+    /// Use `${1}` for a group and `$$` for a literal `$`.
     #[serde(default)]
     pub with: String,
+    /// Compiled once when the config is loaded.
+    #[serde(skip)]
+    pub re: Option<regex::bytes::Regex>,
 }
 
 #[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
@@ -190,9 +194,11 @@ impl Config {
         })?;
         let mut cfg: Config =
             toml::from_str(&text).with_context(|| format!("invalid {}", path.display()))?;
-        for r in &cfg.compare.replace {
-            regex::bytes::Regex::new(&r.pattern)
-                .with_context(|| format!("bad compare.replace pattern {:?}", r.pattern))?;
+        for r in &mut cfg.compare.replace {
+            r.re = Some(
+                regex::bytes::Regex::new(&r.pattern)
+                    .with_context(|| format!("bad compare.replace pattern {:?}", r.pattern))?,
+            );
         }
         cfg.raw = text;
         cfg.lock_path = path.with_extension("lock");
