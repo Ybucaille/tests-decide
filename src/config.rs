@@ -126,6 +126,10 @@ pub struct Compare {
     /// The file written to `{output}`: exact | image | ignore.
     #[serde(default)]
     pub output: OutputMode,
+    /// Rewrite text before comparing, for output that legitimately varies (timestamps, PIDs, temp
+    /// paths). Applied to stdout and stderr of both programs, so it can only hide what you name.
+    #[serde(default)]
+    pub replace: Vec<Replace>,
     /// Only for `output = "image"`: largest allowed difference per colour channel (0-255).
     #[serde(default)]
     pub image_tolerance: u8,
@@ -138,6 +142,7 @@ impl Default for Compare {
             stderr: Mode::Exact,
             exit_code: Mode::Exact,
             output: OutputMode::Exact,
+            replace: Vec::new(),
             image_tolerance: 0,
         }
     }
@@ -152,6 +157,16 @@ fn exact() -> Mode {
 pub enum Mode {
     Exact,
     Ignore,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Replace {
+    /// Regular expression (Rust regex syntax), matched on bytes.
+    pub pattern: String,
+    /// Replacement text; `$1` refers to the first group.
+    #[serde(default)]
+    pub with: String,
 }
 
 #[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
@@ -175,6 +190,10 @@ impl Config {
         })?;
         let mut cfg: Config =
             toml::from_str(&text).with_context(|| format!("invalid {}", path.display()))?;
+        for r in &cfg.compare.replace {
+            regex::bytes::Regex::new(&r.pattern)
+                .with_context(|| format!("bad compare.replace pattern {:?}", r.pattern))?;
+        }
         cfg.raw = text;
         cfg.lock_path = path.with_extension("lock");
         if cfg.compare.output == OutputMode::Image

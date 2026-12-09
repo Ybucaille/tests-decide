@@ -19,7 +19,29 @@ pub enum Diff {
     },
 }
 
+fn normalize(c: &Compare, data: &[u8]) -> Vec<u8> {
+    let mut cur = data.to_vec();
+    for r in &c.replace {
+        // Validated when the config is loaded.
+        if let Ok(re) = regex::bytes::Regex::new(&r.pattern) {
+            cur = re.replace_all(&cur, r.with.as_bytes()).into_owned();
+        }
+    }
+    cur
+}
+
 pub fn compare(c: &Compare, expected: &Outcome, got: &Outcome) -> Vec<Diff> {
+    let (expected, got) = if c.replace.is_empty() {
+        (expected.clone(), got.clone())
+    } else {
+        let f = |o: &Outcome| Outcome {
+            stdout: normalize(c, &o.stdout),
+            stderr: normalize(c, &o.stderr),
+            ..o.clone()
+        };
+        (f(expected), f(got))
+    };
+    let (expected, got) = (&expected, &got);
     let mut v = Vec::new();
     if c.exit_code == Mode::Exact
         && (expected.exit_code != got.exit_code || expected.timed_out != got.timed_out)
@@ -305,6 +327,22 @@ mod tests {
         assert_eq!(img.dimensions(), (3 * 3 + 8, 2));
         assert_eq!(img.get_pixel(3 + 4 + 1, 1).0, [255, 0, 0, 255]); // the differing pixel, middle panel
         assert!(visual_diff(&a, &png(&[[0; 4]; 2], 1), 0).is_none()); // size differs
+    }
+
+    #[test]
+    fn replace_hides_only_what_is_named() {
+        let c = Compare {
+            replace: vec![crate::config::Replace {
+                pattern: r"pid \d+".into(),
+                with: "pid N".into(),
+            }],
+            ..Compare::default()
+        };
+        assert!(compare(&c, &o(b"pid 12 ok", 0), &o(b"pid 7 ok", 0)).is_empty());
+        assert_eq!(
+            compare(&c, &o(b"pid 12 ok", 0), &o(b"pid 7 OK", 0)).len(),
+            1
+        );
     }
 
     #[test]

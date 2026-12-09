@@ -125,11 +125,12 @@ generate = { kind = "bytes", count = 5000, max_size = "1MiB", seed = 42 }   # ki
 stdout = "exact"            # exact | ignore
 stderr = "exact"
 exit_code = "exact"
+replace = [{ pattern = "pid \\d+", with = "pid N" }]   # hide what legitimately varies (regex, stdout and stderr)
 output = "exact"            # the file the program writes to {output}: exact | image | ignore
 image_tolerance = 0         # output = "image" only: allowed difference per colour channel (0-255)
 ```
 
-**Programs that write a file** (an image renderer, a compressor, an exporter): put `{output}` in the command. tests-decide replaces it with a fresh path, named `output_name` (default `out.bin`, set `output_name = "out.png"` when the tool picks the format from the extension), and compares the file afterwards. With `output = "image"` both files are decoded (PNG, BMP) and compared pixel by pixel, so two PNG encoders that draw the same picture pass, and a real difference is reported at its first pixel: `333 of 333 pixels differ (largest channel delta 248.0 of 255); first at x=0, y=0: original rgba[…], rewrite rgba[…]`. When pixels differ, `check` also writes a PNG for each of the first 50 failing cases (same size, up to 4 megapixels) to `.tests-decide/diffs/` with three panels, **original | difference | rewrite** (matching pixels dimmed, differing pixels red), and prints its path. See [`examples/image-diff/run.sh`](examples/image-diff/run.sh).
+**Programs that write a file** (an image renderer, a compressor, an exporter): put `{output}` in the command. tests-decide replaces it with a path in an emptied scratch directory (the same path on every run), named `output_name` (default `out.bin`, set `output_name = "out.png"` when the tool picks the format from the extension), and compares the file afterwards. With `output = "image"` both files are decoded (PNG, BMP) and compared pixel by pixel, so two PNG encoders that draw the same picture pass, and a real difference is reported at its first pixel: `333 of 333 pixels differ (largest channel delta 248.0 of 255); first at x=0, y=0: original rgba[…], rewrite rgba[…]`. When pixels differ, `check` also writes a PNG for each of the first 50 failing cases (same size, up to 4 megapixels) to `.tests-decide/diffs/` with three panels, **original | difference | rewrite** (matching pixels dimmed, differing pixels red), and prints its path. See [`examples/image-diff/run.sh`](examples/image-diff/run.sh).
 
 | Command | What it does |
 |---|---|
@@ -182,14 +183,14 @@ Or give the agent tools instead of a shell command. `tests-decide mcp` is an MCP
 |---|---|
 | ✅ v0.1 | `init`, `record`, `check`; stdout, stderr and exit code, byte for byte; seeded generator; timeouts; CI gate |
 | ✅ v0.2 (in progress) | Output files compared (`{output}`), pixel comparison for PNG and BMP, SVG proof badge, GitHub Action, MCP server |
-| ✅ v0.2 | Visual diff image, lockfile |
-| 🔜 next | Animated frames and video; filters for non-deterministic output; crates.io and prebuilt binaries |
+| ✅ v0.2 | Visual diff image, lockfile, `compare.replace` filters |
+| 🔜 next | Animated frames and video; crates.io and prebuilt binaries |
 | 🔜 later | `trace` mode for step-by-step state (emulators, physics, VMs); Windows |
 
 ## Limits
 
 - **You only prove what you recorded.** Inputs no case covers are not proven. More cases and your own corpus help; nothing makes it exhaustive.
-- **Deterministic programs only.** Output that depends on time, randomness, PIDs or absolute paths will differ for honest reasons. Filters for those are planned; for now, set the stream to `ignore` or make the program deterministic.
+- **Deterministic programs only.** Output that depends on time, randomness, PIDs or absolute paths will differ for honest reasons. Hide the varying part with `compare.replace` (a regex rewritten on both sides before comparing; it is part of the lock, so it cannot be added after a failure without re-recording), or set the stream to `ignore`.
 - **A rewrite that cheats can pass.** `[rewrite].run` can point at the original, or replay the recording. tests-decide proves behavior on the cases, not honesty; the lock only protects the proof itself.
 - **Behavior, not speed, concurrency or security.** Those need their own tests.
 - **Don't use a rewrite to change a license.** A port that matches the original's behavior case by case is still closely tied to it. Keep the original license unless you truly wrote it from scratch.
