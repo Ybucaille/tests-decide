@@ -115,6 +115,22 @@ GNU coreutils 9.4 against [uutils coreutils](https://github.com/uutils/coreutils
 
 The `wc` cases differ in the word count: GNU `wc` 9.4 does not count a non-printable byte (such as `0x00`, `0x7f` or `0xc1`) as part of a word, and uutils does. Here uutils is right. This is a known GNU bug, fixed in coreutils 9.5 ([NEWS](https://lists.gnu.org/archive/html/coreutils-announce/2024-03/msg00000.html): "wc no longer fails to count unprintable characters as parts of words"), and Ubuntu 24.04 still ships 9.4. That is the point of an oracle: it tells you *that* two programs differ and exactly where, and you decide which one is wrong. Before calling a difference a bug in the rewrite, check that the original is the version you mean to match.
 
+### sd against sed
+
+[sd](https://github.com/chmln/sd) 1.0.0 (Rust) against GNU sed 4.9 (`LC_ALL=C sed -E`), 1,000 generated text files per rule, both reading the case on stdin. sd is not a sed clone, so this is a test of how far it can stand in for sed on find and replace. Reproduce it with [`examples/sd-vs-sed/run.sh`](examples/sd-vs-sed/run.sh).
+
+| sed -E | sd | Identical |
+|---|---|---|
+| `s/ab/X/g` | `'ab' 'X'` | **1000 / 1000** ✓ |
+| `s/[0-9]+/#/g` | `'[0-9]+' '#'` | **1000 / 1000** ✓ |
+| `s/^(.)/>\1/` | `'^(.)' '>$1'` | **1000 / 1000** ✓ |
+| `s/ +/ /g` | `' +' ' '` | **1000 / 1000** ✓ |
+| `s/([a-z])([A-Z])/\2\1/g` | `'([a-z])([A-Z])' '$2$1'` | **1000 / 1000** ✓ |
+| `s/a/$/g` | `'a' '$$'` | **1000 / 1000** ✓ |
+| `s/x*/-/g` | `'x*' '-'` | 318 / 1000 ✗ |
+
+Only the pattern that can match the empty string differs. `tests-decide minimize --min-bytes 1` shrinks a failing case to its essence: the input `\n` gives `-\n` with sed and `-\n-` with sd, because sd also matches the empty string after the final newline and sed does not. The empty input shows the same thing (sed prints nothing, sd prints `-`).
+
 ### jq against jaq
 
 [jq](https://github.com/jqlang/jq) 1.7.1 (C, Ubuntu 24.04 package) against [jaq](https://github.com/01mf02/jaq) 3.2.0 (Rust), 1,000 generated JSON cases per filter: 999 documents plus the empty file (`kind = "json"`, seed 1, up to about 4 KiB, nested containers, escapes, unicode, numbers from `1e-20` to `1e319`; no whitespace, nesting depth around 6). Reproduce it with [`examples/jq-vs-jaq/run.sh`](examples/jq-vs-jaq/run.sh).
@@ -173,7 +189,7 @@ image_tolerance = 0         # output = "image" only: allowed difference per colo
 | `tests-decide record` | Run the original on every case and save what it did |
 | `tests-decide check [--show N] [--json]` | Replay on the rewrite, print the first N differing cases, exit 1 if any differ. `--json` prints the report instead (exact counts, first 50 failures) |
 | `tests-decide -j N record` / `check` | Run N cases at once (default 1, capped at 4 times the CPU count; `{output}` programs stay sequential). Same results as sequential for programs that do not share files between runs and are not timing-sensitive (a timeout caused by load is recorded as part of the proof: use `-j 1` if `record` reports timeouts) |
-| `tests-decide minimize [--case N] [--max-runs N]` | Shrink a failing case until no single byte can be removed and the rewrite still differs from the original (delta debugging; runs both programs live, so the original must be available) |
+| `tests-decide minimize [--case N] [--max-runs N] [--min-bytes N]` | Shrink a failing case until no single byte can be removed and the rewrite still differs from the original (delta debugging; runs both programs live, so the original must be available) |
 | `tests-decide badge [-o FILE] [--label TEXT]` | Write an SVG proof badge from the last `check` |
 | `tests-decide mcp` | Serve `record`, `minimize` and `check` as MCP tools on stdio |
 
