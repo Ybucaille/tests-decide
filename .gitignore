@@ -1,2 +1,3 @@
 /target
 .tests-decide/
+examples/**/tests-decide.lock

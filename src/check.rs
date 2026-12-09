@@ -1,7 +1,7 @@
 //! The check itself, shared by the CLI and the MCP server.
 
 use crate::config::{Config, Mode, OutputMode};
-use crate::{diff, run, store};
+use crate::{diff, lock, run, store};
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -34,7 +34,9 @@ impl Report {
 pub const REPORT_FILE: &str = ".tests-decide/report.json";
 
 pub fn run_check(cfg: &Config, root: &Path, mut tick: impl FnMut(usize, usize)) -> Result<Report> {
+    lock::verify(root, &cfg.raw)?;
     let recs = store::load(root)?;
+    let _ = std::fs::remove_dir_all(root.join(store::DIR).join("diffs"));
     let total = recs.len();
     let mut differing = 0;
     let mut failures = Vec::new();
@@ -50,9 +52,23 @@ pub fn run_check(cfg: &Config, root: &Path, mut tick: impl FnMut(usize, usize)) 
         if !diffs.is_empty() {
             differing += 1;
             if failures.len() < MAX_KEPT {
+                let mut lines: Vec<String> = diffs.iter().map(|d| d.to_string()).collect();
+                if cfg.compare.output == OutputMode::Image
+                    && let (Some(a), Some(b)) = (&r.outcome.output, &got.output)
+                    && let Some(png) = diff::visual_diff(a, b, cfg.compare.image_tolerance)
+                {
+                    let dir = root.join(store::DIR).join("diffs");
+                    std::fs::create_dir_all(&dir)?;
+                    let file = dir.join(format!("case-{i:05}.png"));
+                    std::fs::write(&file, png)?;
+                    lines.push(format!(
+                        "    visual diff  {} (original | difference | rewrite)",
+                        file.strip_prefix(root).unwrap_or(&file).display()
+                    ));
+                }
                 failures.push(Failure {
                     case: r.case.label(),
-                    diffs: diffs.iter().map(|d| d.to_string()).collect(),
+                    diffs: lines,
                 });
             }
         }

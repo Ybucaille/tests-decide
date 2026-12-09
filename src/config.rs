@@ -13,6 +13,9 @@ pub struct Config {
     pub cases: Cases,
     #[serde(default)]
     pub compare: Compare,
+    /// The file as read, for the lockfile.
+    #[serde(skip)]
+    pub raw: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -167,8 +170,9 @@ impl Config {
                 path.display()
             )
         })?;
-        let cfg: Config =
+        let mut cfg: Config =
             toml::from_str(&text).with_context(|| format!("invalid {}", path.display()))?;
+        cfg.raw = text;
         if cfg.compare.output == OutputMode::Image
             && !(cfg.original.run.contains("{output}") && cfg.rewrite.run.contains("{output}"))
         {

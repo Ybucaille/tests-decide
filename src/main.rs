@@ -3,6 +3,7 @@ mod check;
 mod config;
 mod diff;
 mod generate;
+mod lock;
 mod mcp;
 mod run;
 mod store;
@@ -160,6 +161,7 @@ pub fn record(
         tick("recording", i + 1, cases.len());
     }
     store::save(root, &recs)?;
+    lock::write(root, &cfg.raw, recs.len())?;
     // A recording from another run makes the old report meaningless.
     let _ = std::fs::remove_file(root.join(check::REPORT_FILE));
     Ok(Recorded {
