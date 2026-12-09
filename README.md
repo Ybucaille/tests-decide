@@ -96,6 +96,22 @@ GNU coreutils 9.4 against [uutils coreutils](https://github.com/uutils/coreutils
 
 The `wc` cases differ in the word count: GNU `wc` 9.4 does not count a non-printable byte (such as `0x00`, `0x7f` or `0xc1`) as part of a word, and uutils does. Here uutils is right. This is a known GNU bug, fixed in coreutils 9.5 ([NEWS](https://lists.gnu.org/archive/html/coreutils-announce/2024-03/msg00000.html): "wc no longer fails to count unprintable characters as parts of words"), and Ubuntu 24.04 still ships 9.4. That is the point of an oracle: it tells you *that* two programs differ and exactly where, and you decide which one is wrong. Before calling a difference a bug in the rewrite, check that the original is the version you mean to match.
 
+### jq against jaq
+
+[jq](https://github.com/jqlang/jq) 1.7.0 (C) against [jaq](https://github.com/01mf02/jaq) 3.2.0 (Rust), 1,000 generated JSON documents per filter (`kind = "json"`, seed 1, up to 4 KiB, with nested containers, escapes, unicode and numbers from `1e-20` to `1e319`). Reproduce it with [`examples/jq-vs-jaq/run.sh`](examples/jq-vs-jaq/run.sh).
+
+| `jq -c FILTER` | Identical |
+|---|---|
+| `[.. \| strings] \| length` | **1000 / 1000** ✓ |
+| `[.. \| type]` | **1000 / 1000** ✓ |
+| `keys? // empty` | **1000 / 1000** ✓ |
+| `[.. \| numbers] \| length` | **1000 / 1000** ✓ |
+| `.` | 821 / 1000 ✗ |
+| `[.. \| numbers] \| sort` | 821 / 1000 ✗ |
+| `[.. \| numbers] \| add` | 819 / 1000 ✗ |
+
+Everything about structure, strings and types matches. The differences are all how numbers are printed: jq prints `1e+205` where jaq prints `1e205`, and an integer-valued sum comes out as `-4619051003574447` in jq and `-4619051003574447.0` in jaq. Whether that matters depends on who reads the output, which is again the point: tests-decide tells you where two programs differ, and you decide whether to match, or to hide it with `compare.replace`.
+
 ## How it works
 
 <p align="center">
@@ -119,7 +135,7 @@ run = "./target/release/mygzip -c {input}"
 
 [cases]
 inputs = "corpus/**/*"
-generate = { kind = "bytes", count = 5000, max_size = "1MiB", seed = 42 }   # kind: bytes | lines
+generate = { kind = "bytes", count = 5000, max_size = "1MiB", seed = 42 }   # kind: bytes | lines | json
 
 [compare]
 stdout = "exact"            # exact | ignore
