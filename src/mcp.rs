@@ -1,5 +1,5 @@
 //! Minimal MCP server over stdio (newline-delimited JSON-RPC 2.0), no SDK.
-//! Tools: `record` and `check`. `check` returns `done: true` only when every case is identical,
+//! Tools: `record`, `minimize` and `check`. `check` returns `done: true` only when every case is identical,
 //! which is the stop criterion an agent can rely on.
 
 use crate::{check, config::Config};

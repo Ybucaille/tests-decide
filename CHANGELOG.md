@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (not released yet)
+## 0.2.0 (unreleased)
 
 - `{output}`: compare the file a program writes, exactly or as pixels (PNG, BMP, GIF frames) with a visual diff image.
 - `tests-decide.lock` and `record --locked`: the recording and the comparison cannot be changed to get a pass.

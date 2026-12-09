@@ -15,7 +15,7 @@
 </p>
 
 > Coding agents made rewriting cheap. The hard part is the question that comes after: **is it the same program?**
-> tests-decide runs the original on thousands of inputs, records what it did, replays the same inputs on your rewrite, and fails on the first byte that differs.
+> tests-decide runs the original on thousands of inputs, records what it did, replays the same inputs on your rewrite, and runs everything and reports, for every case that differs, the first byte that differs.
 > No model inside, no tolerance thresholds, no "close enough".
 
 <p align="center">
@@ -26,21 +26,45 @@
 
 ## Why
 
-- **Done means same behavior, not "it compiles" or "the tests I wrote pass".** `check` exits 0 only when every recorded case matches on stdout, stderr and exit code.
+- **Done means same behavior, not "it compiles" or "the tests I wrote pass".** `check` exits 0 only when every recorded case matches on every stream you did not set to `ignore` (stdout, stderr, exit code, and the output file if you use `{output}`).
 - **Black-box.** The original can be a binary from 2009, a shell pipeline, a Python script or a closed-source tool. If it runs, it can be the oracle.
 - **Any target language.** Rust, Zig, Go, C, TypeScript. tests-decide only sees processes.
 - **Reproducible.** Generated inputs come from a fixed seed, recordings are plain JSON lines, and every case is hashed: if an input changes after recording, `check` refuses to run.
-- **Finds real divergences.** On its first run, with no hint, it rediscovered a word-counting bug in GNU `wc` 9.4, fixed upstream in 9.5 ([Results](#results)).
+- **Finds real divergences.** On GNU `wc` 9.4 it finds a word-counting bug that upstream fixed in 9.5 ([Results](#results)).
 
 ## Install
 
 ```sh
-cargo install --git https://github.com/Ybucaille/tests-decide
+cargo install --locked --git https://github.com/Ybucaille/tests-decide
 ```
 
-Linux and macOS. Windows support is on the [roadmap](#roadmap). Prebuilt binaries are attached to each tagged release (workflow not yet exercised); a crates.io release is planned.
+Requires Rust 1.88 or later. Linux and macOS (both run in CI); Windows support is on the [roadmap](#roadmap). Prebuilt binaries will be attached to tagged releases (none yet); a crates.io release is planned.
 
 ## Try it in 60 seconds
+
+The repository ships a fake port of `cat` with one planted bug: it prints a stray newline on empty input. tests-decide must catch it.
+
+```sh
+git clone https://github.com/Ybucaille/tests-decide && cd tests-decide
+cargo build --release
+cd examples/planted-bug
+../../target/release/tests-decide record     # runs the original on 1000 generated cases
+../../target/release/tests-decide check      # replays them on the port; exits 1
+```
+
+```
+  recorded cases       1000
+  identical             985
+  differing              15
+  compared         stdout, stderr, exit code, byte for byte
+
+✗ generated #0 (seed 1)  (0 bytes, sha256 e3b0c44298fc…)
+    stdout       first difference at byte 0 (original 0 bytes, rewrite 1 bytes)
+      original
+      rewrite   \n
+```
+
+### With your own program
 
 ```sh
 mkdir demo && cd demo
@@ -61,22 +85,7 @@ inputs   = "corpus/**/*"                                          # your own fil
 generate = { kind = "bytes", count = 1000, max_size = "8KiB", seed = 1 }
 ```
 
-```sh
-tests-decide record               # runs the original on every case and saves what it did
-tests-decide check                # replays on the rewrite, exits 1 on any difference
-```
-
-```
-  recorded cases       1000
-  identical             985
-  differing              15
-  compared         stdout, stderr, exit code, byte for byte
-
-✗ generated #0 (seed 1)  (0 bytes, sha256 e3b0c44298fc…)
-    stdout       first difference at byte 0 (original 0 bytes, rewrite 1 bytes)
-      original
-      rewrite   \n
-```
+Then `tests-decide record` and `tests-decide check`. `check` exits 0 when every case matches, 1 when something differs, and 2 when tests-decide itself cannot run (missing config, lock or recording, a changed input). A rewrite that is missing or crashes counts as differing.
 
 ## Results
 
@@ -120,7 +129,7 @@ Structure, strings and types match everywhere. The differences are all about num
 
 1. **Cases.** Your own files (`inputs`, a glob) and generated ones (`generate`). Generated cases always include the empty input, a 1-byte input and a max-size input, and lean toward small sizes, where most edge cases live.
 2. **`record`** runs the original on each case through `sh -c`, with `{input}` replaced by the quoted path, or the case piped on stdin with `stdin = true`. It saves stdout, stderr, exit code and timeouts to `.tests-decide/recordings.jsonl`, with the sha256 of each input.
-3. **`check`** verifies each input is unchanged, runs the rewrite on it, and compares. For each differing case it prints the first differing byte with context, escaping non-printable bytes so binary output stays exact. It exits `0` when everything matches, `1` when something differs and `2` on errors, so it works as a CI gate as is.
+3. **`check`** verifies each input is unchanged, runs the rewrite on it, and compares. For each differing case it prints the first differing byte with context, escaping non-printable bytes so binary output stays exact. It exits `0` when everything matches, `1` when something differs and `2` when tests-decide itself cannot run, so it works as a CI gate as is.
 
 ## Configuration
 
@@ -153,14 +162,14 @@ image_tolerance = 0         # output = "image" only: allowed difference per colo
 | `tests-decide init` | Write a starter `tests-decide.toml` |
 | `tests-decide record` | Run the original on every case and save what it did |
 | `tests-decide check [--show N] [--json]` | Replay on the rewrite, print the first N differing cases, exit 1 if any differ. `--json` prints the report instead (exact counts, first 50 failures) |
-| `tests-decide -j N record` / `check` | Run N cases at once (default 1; `{output}` programs stay sequential). Same results as sequential for programs that do not share files between runs and are not timing-sensitive (a timeout caused by load is recorded as part of the proof: use `-j 1` if `record` reports timeouts) |
-| `tests-decide minimize [--case N]` | Shrink a failing case until no single byte can be removed and the rewrite still differs from the original (delta debugging; runs both programs live, so the original must be available) |
-| `tests-decide badge [-o FILE]` | Write an SVG proof badge from the last `check` |
+| `tests-decide -j N record` / `check` | Run N cases at once (default 1, capped at 4 times the CPU count; `{output}` programs stay sequential). Same results as sequential for programs that do not share files between runs and are not timing-sensitive (a timeout caused by load is recorded as part of the proof: use `-j 1` if `record` reports timeouts) |
+| `tests-decide minimize [--case N] [--max-runs N]` | Shrink a failing case until no single byte can be removed and the rewrite still differs from the original (delta debugging; runs both programs live, so the original must be available) |
+| `tests-decide badge [-o FILE] [--label TEXT]` | Write an SVG proof badge from the last `check` |
 | `tests-decide mcp` | Serve `record`, `minimize` and `check` as MCP tools on stdio |
 
 ### Lockfile: a pass you can trust
 
-`record` also writes `tests-decide.lock` next to the config (commit it): a hash of `[original]`, `[cases]` and `[compare]`, everything that defines "identical", and a hash of the recording (without machine-specific paths). `check` refuses to run without a lock, if the recording was edited, or if that part of the config changed since `record`; only `[rewrite]` may change freely. `record --locked` (used by the GitHub Action and by the MCP `record` tool) refuses to re-record when the committed lock does not match the config, so re-recording cannot loosen the proof either. The point is to stop an agent from "fixing" a failure by editing the proof instead of the code.
+`record` also writes `tests-decide.lock` next to the config (commit it): a hash of `[original]`, `[cases]` and `[compare]`, everything that defines "identical", and a hash of the recording (without machine-specific paths). `check` refuses to run without a lock, if the recording was edited, or if that part of the config changed since `record`; only `[rewrite]` may change freely. `record --locked` (used by the GitHub Action and by the MCP `record` tool) refuses to re-record when the committed lock does not match the config, so re-recording cannot loosen the proof either. The point is to stop an agent from "fixing" a failure by editing the proof instead of the code. A plain `record` rewrites the lock: the protection comes from committing it and reviewing its diff.
 
 The lock is a hash, not a signature: someone who rewrites config, recording and lock together can still do it, so review changes to `tests-decide.toml` and `tests-decide.lock` like code. The recording stays in `.tests-decide/` (not committed), so CI runs `record --locked` on the original first.
 
@@ -175,16 +184,16 @@ The lock is a hash, not a signature: someone who rewrites config, recording and 
     badge: docs/proof.svg      # then commit or upload this file
 ```
 
-The action installs tests-decide, runs `record` (the original must be available in CI; set `record: "false"` to use a committed recording), runs `check`, writes the badge, and fails the job when anything differs. This action is not yet exercised by this repository's CI.
+The action installs tests-decide, runs `record --locked` (the original must be available in CI), runs `check`, writes the badge, and fails the job when anything differs. This action is not yet exercised by this repository's CI.
 
 ## Use it with an agent
 
-`check` is a stopping rule an agent can't argue with. Paste this into Claude Code, Codex or Cursor:
+`check` is a stopping rule the agent cannot change without it showing up in `git diff`. Paste this into Claude Code, Codex or Cursor:
 
 ```text
 Port <tool> to Rust in ./port. The original is `<command>`.
-Run `tests-decide init`, set [original] to the original command and [rewrite] to the port, then `tests-decide record`.
-You are done only when `tests-decide check` exits 0. When a case differs, fix the cause in the port: never edit the recording or the config to make it pass.
+The proof is already set up (tests-decide.toml and tests-decide.lock): do not edit either, and never re-record.
+You are done only when `tests-decide check` exits 0. When a case differs, fix the cause in the port.
 ```
 
 Or give the agent tools instead of a shell command. `tests-decide mcp` is an MCP server (stdio) with three tools:
@@ -202,8 +211,7 @@ For a step-by-step guide see [docs/agents.md](docs/agents.md).
 | | Feature |
 |---|---|
 | ✅ v0.1 | `init`, `record`, `check`; stdout, stderr and exit code, byte for byte; seeded generator; timeouts; CI gate |
-| ✅ v0.2 (in progress) | Output files compared (`{output}`), pixel comparison for PNG and BMP, SVG proof badge, GitHub Action, MCP server |
-| ✅ v0.2 | Visual diff image, lockfile, `compare.replace` filters |
+| 🚧 v0.2 (unreleased) | `{output}`, pixel comparison for PNG, BMP and GIF with a visual diff, lockfile, `compare.replace`, JSON generator, badge, GitHub Action, MCP server, `minimize`, `-j`, `check --json` |
 | 🔜 next | Video frames; crates.io and prebuilt binaries |
 | 🔜 later | `trace` mode for step-by-step state (emulators, physics, VMs); Windows |
 

@@ -189,7 +189,7 @@ pub enum OutputMode {
     /// Same bytes (also: both absent, or both present).
     #[default]
     Exact,
-    /// Decode both as images (PNG, BMP) and compare pixels; reports the first differing pixel.
+    /// Decode both as images (PNG, BMP, GIF) and compare pixels; reports the first differing pixel.
     Image,
     Ignore,
 }

@@ -53,7 +53,9 @@ jobs:
           grep -q "strings .*identical 1000" /tmp/jq.txt
           grep -q "types .*identical 1000" /tmp/jq.txt
           grep -q "numbers .*identical 1000" /tmp/jq.txt
-          grep -qv "identity .*identical 1000" /tmp/jq.txt
+          grep -q "identity .*identical 318" /tmp/jq.txt
+          grep -q "sorted .*identical 318" /tmp/jq.txt
+          grep -q "sum .*identical 321" /tmp/jq.txt
   macos:
     runs-on: macos-latest
     steps:

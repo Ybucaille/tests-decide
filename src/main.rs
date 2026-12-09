@@ -72,7 +72,7 @@ enum Cmd {
         #[arg(long, default_value = "tests-decide")]
         label: String,
     },
-    /// Serve `record` and `check` as MCP tools on stdio, for coding agents.
+    /// Serve `record`, `minimize` and `check` as MCP tools on stdio, for coding agents.
     Mcp,
 }
 

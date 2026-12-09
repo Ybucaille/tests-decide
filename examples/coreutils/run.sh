@@ -1,7 +1,7 @@
 #!/bin/sh
 # Reproduces the "Results" table of the README: GNU coreutils vs uutils.
 # Needs: tests-decide and uutils' multicall binary on PATH as `coreutils`
-#   cargo install coreutils --no-default-features --features "cat wc cut base64 tr fold nl tac od"
+#   cargo install coreutils --version 0.13.0 --locked --no-default-features --features "cat wc cut base64 tr fold nl tac od"
 set -eu
 TD=${TD:-tests-decide}
 UU=${UU:-coreutils}
