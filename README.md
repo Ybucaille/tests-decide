@@ -101,6 +101,16 @@ GNU coreutils 9.4 against [uutils coreutils](https://github.com/uutils/coreutils
 | `tac` | text lines | **1000 / 1000** ✓ |
 | `od -c` | random bytes | **1000 / 1000** ✓ |
 | `wc` (stdin) | text lines | **1000 / 1000** ✓ |
+| `LC_ALL=C sort` | text lines | **1000 / 1000** ✓ |
+| `LC_ALL=C uniq -c` | text lines | **1000 / 1000** ✓ |
+| `head -n 3` | text lines | **1000 / 1000** ✓ |
+| `tail -n 3` | text lines | **1000 / 1000** ✓ |
+| `expand -t 4` | text lines | **1000 / 1000** ✓ |
+| `unexpand -a` | text lines | **1000 / 1000** ✓ |
+| `paste -s -d,` | text lines | **1000 / 1000** ✓ |
+| `md5sum` | random bytes | **1000 / 1000** ✓ |
+| `sha256sum` | random bytes | **1000 / 1000** ✓ |
+| `cksum` | random bytes | **1000 / 1000** ✓ |
 | `wc FILE` | random bytes | **316 / 1000** ✗ GNU 9.4 bug, see below |
 
 The `wc` cases differ in the word count: GNU `wc` 9.4 does not count a non-printable byte (such as `0x00`, `0x7f` or `0xc1`) as part of a word, and uutils does. Here uutils is right. This is a known GNU bug, fixed in coreutils 9.5 ([NEWS](https://lists.gnu.org/archive/html/coreutils-announce/2024-03/msg00000.html): "wc no longer fails to count unprintable characters as parts of words"), and Ubuntu 24.04 still ships 9.4. That is the point of an oracle: it tells you *that* two programs differ and exactly where, and you decide which one is wrong. Before calling a difference a bug in the rewrite, check that the original is the version you mean to match.
