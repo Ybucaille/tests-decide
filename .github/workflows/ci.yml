@@ -54,3 +54,15 @@ jobs:
           grep -q "types .*identical 1000" /tmp/jq.txt
           grep -q "numbers .*identical 1000" /tmp/jq.txt
           grep -qv "identity .*identical 1000" /tmp/jq.txt
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - name: dogfood (a planted bug must be caught)
+        run: |
+          cargo build --release
+          cd examples/planted-bug
+          ../../target/release/tests-decide record
+          if ../../target/release/tests-decide -j 4 check; then echo "planted bug was NOT caught"; exit 1; fi
