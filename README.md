@@ -38,7 +38,7 @@
 cargo install --git https://github.com/Ybucaille/tests-decide
 ```
 
-Linux and macOS. Windows support is on the [roadmap](#roadmap). A crates.io release and prebuilt binaries come with v0.2.
+Linux and macOS. Windows support is on the [roadmap](#roadmap). Prebuilt binaries are attached to each tagged release (workflow not yet exercised); a crates.io release is planned.
 
 ## Try it in 60 seconds
 
