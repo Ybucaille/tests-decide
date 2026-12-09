@@ -1,5 +1,6 @@
 #!/bin/sh
 # jq (the C original) against jaq (a Rust rewrite), 1000 generated JSON documents per filter.
+# Filters must not contain single or double quotes (they are pasted into TOML and into sh).
 # Needs: tests-decide, jq, and jaq on PATH (cargo install jaq --locked).
 set -eu
 TD=${TD:-tests-decide}

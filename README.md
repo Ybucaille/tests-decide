@@ -98,7 +98,7 @@ The `wc` cases differ in the word count: GNU `wc` 9.4 does not count a non-print
 
 ### jq against jaq
 
-[jq](https://github.com/jqlang/jq) 1.7.0 (C) against [jaq](https://github.com/01mf02/jaq) 3.2.0 (Rust), 1,000 generated JSON documents per filter (`kind = "json"`, seed 1, up to 4 KiB, with nested containers, escapes, unicode and numbers from `1e-20` to `1e319`). Reproduce it with [`examples/jq-vs-jaq/run.sh`](examples/jq-vs-jaq/run.sh).
+[jq](https://github.com/jqlang/jq) 1.7.1 (C, Ubuntu 24.04 package) against [jaq](https://github.com/01mf02/jaq) 3.2.0 (Rust), 1,000 generated JSON cases per filter: 999 documents plus the empty file (`kind = "json"`, seed 1, up to about 4 KiB, nested containers, escapes, unicode, numbers from `1e-20` to `1e319`; no whitespace, nesting depth around 6). Reproduce it with [`examples/jq-vs-jaq/run.sh`](examples/jq-vs-jaq/run.sh).
 
 | `jq -c FILTER` | Identical |
 |---|---|
@@ -106,11 +106,11 @@ The `wc` cases differ in the word count: GNU `wc` 9.4 does not count a non-print
 | `[.. \| type]` | **1000 / 1000** ✓ |
 | `keys? // empty` | **1000 / 1000** ✓ |
 | `[.. \| numbers] \| length` | **1000 / 1000** ✓ |
-| `.` | 821 / 1000 ✗ |
-| `[.. \| numbers] \| sort` | 821 / 1000 ✗ |
-| `[.. \| numbers] \| add` | 819 / 1000 ✗ |
+| `.` | 318 / 1000 ✗ |
+| `[.. \| numbers] \| sort` | 318 / 1000 ✗ |
+| `[.. \| numbers] \| add` | 321 / 1000 ✗ |
 
-Everything about structure, strings and types matches. The differences are all how numbers are printed: jq prints `1e+205` where jaq prints `1e205`, and an integer-valued sum comes out as `-4619051003574447` in jq and `-4619051003574447.0` in jaq. Whether that matters depends on who reads the output, which is again the point: tests-decide tells you where two programs differ, and you decide whether to match, or to hide it with `compare.replace`.
+Structure, strings and types match everywhere. The differences are all about numbers. jq 1.7 canonicalizes number literals (`82e4` becomes `8.2E+5`, `17e-6` becomes `0.000017`, `1e0` becomes `1`) and jaq copies them as written. On computed results jq prints `1e+205` and jaq `1e205`, and an integer-valued sum is `-4619051003574447` in jq and `-4619051003574447.0` in jaq. A few cases are real divergences: when a sum overflows, jq prints the largest double (`1.7976931348623157e+308`) and jaq prints `Infinity`, which is not valid JSON. Whether any of this matters depends on who reads the output, which is the point: tests-decide tells you where two programs differ, and you decide whether to match them or hide the difference with `compare.replace`.
 
 ## How it works
 
