@@ -34,3 +34,23 @@ jobs:
           TD=$PWD/target/release/tests-decide sh examples/image-diff/run.sh | tee /tmp/img.txt
           grep -q "output=image :.*identical 100" /tmp/img.txt
           grep -q "output=image bug:.*differing 97" /tmp/img.txt
+  jq-vs-jaq:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/jaq
+          key: jaq-3.2.0
+      - run: command -v jaq || cargo install jaq --locked --version 3.2.0
+      - run: cargo build --release
+      - name: README numbers for jq against jaq
+        run: |
+          sudo apt-get update >/dev/null && sudo apt-get install -y jq >/dev/null
+          PATH=$PWD/target/release:$PATH sh examples/jq-vs-jaq/run.sh | tee /tmp/jq.txt
+          # Structure, strings and types match; number formatting is where they differ.
+          grep -q "strings .*identical 1000" /tmp/jq.txt
+          grep -q "types .*identical 1000" /tmp/jq.txt
+          grep -q "numbers .*identical 1000" /tmp/jq.txt
+          grep -qv "identity .*identical 1000" /tmp/jq.txt
