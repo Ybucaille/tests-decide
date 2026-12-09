@@ -1,4 +1,4 @@
-use crate::config::{Compare, Mode};
+use crate::config::{Compare, Mode, OutputMode};
 use crate::run::Outcome;
 use std::fmt;
 
@@ -9,6 +9,8 @@ pub enum Diff {
         expected: Vec<u8>,
         got: Vec<u8>,
     },
+    /// The `{output}` file differs; `detail` says how (pixel, size, missing file).
+    Output { detail: String },
     Exit {
         expected: Option<i32>,
         got: Option<i32>,
@@ -29,6 +31,9 @@ pub fn compare(c: &Compare, expected: &Outcome, got: &Outcome) -> Vec<Diff> {
             got_timeout: got.timed_out,
         });
     }
+    if let Some(detail) = compare_output(c, expected, got) {
+        v.push(Diff::Output { detail });
+    }
     if c.stdout == Mode::Exact && expected.stdout != got.stdout {
         v.push(Diff::Bytes {
             stream: "stdout",
@@ -44,6 +49,84 @@ pub fn compare(c: &Compare, expected: &Outcome, got: &Outcome) -> Vec<Diff> {
         });
     }
     v
+}
+
+fn compare_output(c: &Compare, expected: &Outcome, got: &Outcome) -> Option<String> {
+    if c.output == OutputMode::Ignore {
+        return None;
+    }
+    match (&expected.output, &got.output) {
+        (None, None) => None,
+        (Some(_), None) => Some("original wrote the output file, rewrite did not".into()),
+        (None, Some(_)) => Some("rewrite wrote the output file, original did not".into()),
+        (Some(a), Some(b)) if a == b => None,
+        (Some(a), Some(b)) => match c.output {
+            // Same pixels in different encodings is a pass: that is the point of this mode.
+            OutputMode::Image => image_diff(a, b, c.image_tolerance),
+            _ => Some(bytes_detail(a, b)),
+        },
+    }
+}
+
+fn bytes_detail(a: &[u8], b: &[u8]) -> String {
+    format!(
+        "first difference at byte {} (original {} bytes, rewrite {} bytes)",
+        first_difference(a, b),
+        a.len(),
+        b.len()
+    )
+}
+
+fn show8(p: [u16; 4]) -> String {
+    format!("{:?}", p.map(|v| (u32::from(v) + 128) / 257))
+}
+
+/// None when both decode to the same pixels (within `tol` per channel).
+fn image_diff(a: &[u8], b: &[u8], tol: u8) -> Option<String> {
+    let (ia, ib) = match (image::load_from_memory(a), image::load_from_memory(b)) {
+        (Ok(x), Ok(y)) => (x.to_rgba16(), y.to_rgba16()),
+        (Err(e), _) => return Some(format!("original output is not a readable image: {e}")),
+        (_, Err(e)) => return Some(format!("rewrite output is not a readable image: {e}")),
+    };
+    if ia.dimensions() != ib.dimensions() {
+        return Some(format!(
+            "image size differs: original {}x{}, rewrite {}x{}",
+            ia.width(),
+            ia.height(),
+            ib.width(),
+            ib.height()
+        ));
+    }
+    let w = ia.width();
+    let tol16 = u16::from(tol) * 257; // tolerance is given on the 0-255 scale
+    let (mut count, mut first, mut max_delta) = (0usize, None, 0u16);
+    for (i, (pa, pb)) in ia.pixels().zip(ib.pixels()).enumerate() {
+        // A fully transparent pixel has no colour: encoders disagree on what to store there.
+        if pa.0[3] == 0 && pb.0[3] == 0 {
+            continue;
+        }
+        let d =
+            pa.0.iter()
+                .zip(pb.0)
+                .map(|(x, y)| x.abs_diff(y))
+                .max()
+                .unwrap_or(0);
+        if d > tol16 {
+            count += 1;
+            max_delta = max_delta.max(d);
+            if first.is_none() {
+                first = Some((i as u32 % w, i as u32 / w, pa.0, pb.0));
+            }
+        }
+    }
+    let (x, y, pa, pb) = first?;
+    Some(format!(
+        "{count} of {} pixels differ (largest channel delta {:.1} of 255); first at x={x}, y={y}: original rgba{}, rewrite rgba{}",
+        ia.width() * ia.height(),
+        f32::from(max_delta) / 257.0,
+        show8(pa),
+        show8(pb)
+    ))
 }
 
 /// Index of the first differing byte (or the shorter length).
@@ -80,6 +163,7 @@ fn render(bytes: &[u8]) -> String {
 impl fmt::Display for Diff {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            Diff::Output { detail } => write!(f, "    output file  {detail}"),
             Diff::Exit {
                 expected,
                 got,
@@ -127,7 +211,56 @@ mod tests {
             stderr: vec![],
             exit_code: Some(code),
             timed_out: false,
+            output: None,
         }
+    }
+
+    fn png(pixels: &[[u8; 4]], w: u32) -> Vec<u8> {
+        let mut img = image::RgbaImage::new(w, pixels.len() as u32 / w);
+        for (i, p) in pixels.iter().enumerate() {
+            img.put_pixel(i as u32 % w, i as u32 / w, image::Rgba(*p));
+        }
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    }
+
+    fn with_out(data: Vec<u8>) -> Outcome {
+        Outcome {
+            output: Some(data),
+            ..o(b"", 0)
+        }
+    }
+
+    #[test]
+    fn image_one_pixel_is_located() {
+        let c = Compare {
+            output: OutputMode::Image,
+            ..Compare::default()
+        };
+        let a = png(&[[1, 2, 3, 255]; 6], 3);
+        let mut px = [[1, 2, 3, 255]; 6];
+        px[4] = [1, 2, 9, 255];
+        let b = png(&px, 3);
+        let d = compare(&c, &with_out(a.clone()), &with_out(b.clone()));
+        let s = d[0].to_string();
+        assert!(s.contains("1 of 6 pixels") && s.contains("x=1, y=1"), "{s}");
+        assert!(compare(&c, &with_out(a.clone()), &with_out(a.clone())).is_empty());
+        // within tolerance: passes
+        let t = Compare {
+            image_tolerance: 6,
+            ..c
+        };
+        assert!(compare(&t, &with_out(a), &with_out(b)).is_empty());
+    }
+
+    #[test]
+    fn output_file_exact_and_missing() {
+        let c = Compare::default();
+        let d = compare(&c, &with_out(b"ab".to_vec()), &with_out(b"ac".to_vec()));
+        assert!(d[0].to_string().contains("first difference at byte 1"));
+        let d = compare(&c, &with_out(b"ab".to_vec()), &o(b"", 0));
+        assert!(d[0].to_string().contains("did not"));
     }
 
     #[test]

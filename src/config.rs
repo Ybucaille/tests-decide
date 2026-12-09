@@ -25,6 +25,14 @@ pub struct Program {
     pub stdin: bool,
     #[serde(default = "default_timeout")]
     pub timeout_ms: u64,
+    /// File name the program writes its result to. `{output}` in `run` is replaced by the
+    /// path of a fresh, empty directory joined with this name. Defaults to "out.bin".
+    #[serde(default = "default_output_name")]
+    pub output_name: String,
+}
+
+fn default_output_name() -> String {
+    "out.bin".into()
 }
 
 fn default_timeout() -> u64 {
@@ -109,6 +117,12 @@ pub struct Compare {
     pub stderr: Mode,
     #[serde(default = "exact")]
     pub exit_code: Mode,
+    /// The file written to `{output}`: exact | image | ignore.
+    #[serde(default)]
+    pub output: OutputMode,
+    /// Only for `output = "image"`: largest allowed difference per colour channel (0-255).
+    #[serde(default)]
+    pub image_tolerance: u8,
 }
 
 impl Default for Compare {
@@ -117,6 +131,8 @@ impl Default for Compare {
             stdout: Mode::Exact,
             stderr: Mode::Exact,
             exit_code: Mode::Exact,
+            output: OutputMode::Exact,
+            image_tolerance: 0,
         }
     }
 }
@@ -132,6 +148,17 @@ pub enum Mode {
     Ignore,
 }
 
+#[derive(Debug, Default, Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum OutputMode {
+    /// Same bytes (also: both absent, or both present).
+    #[default]
+    Exact,
+    /// Decode both as images (PNG, BMP) and compare pixels; reports the first differing pixel.
+    Image,
+    Ignore,
+}
+
 impl Config {
     pub fn load(path: &Path) -> Result<Config> {
         let text = std::fs::read_to_string(path).with_context(|| {
@@ -142,6 +169,16 @@ impl Config {
         })?;
         let cfg: Config =
             toml::from_str(&text).with_context(|| format!("invalid {}", path.display()))?;
+        if cfg.compare.output == OutputMode::Image
+            && !(cfg.original.run.contains("{output}") && cfg.rewrite.run.contains("{output}"))
+        {
+            bail!(
+                "compare.output = \"image\" needs `{{output}}` in both [original].run and [rewrite].run"
+            );
+        }
+        if cfg.compare.image_tolerance > 0 && cfg.compare.output != OutputMode::Image {
+            bail!("compare.image_tolerance only applies with output = \"image\"");
+        }
         if cfg.cases.inputs.is_none() && cfg.cases.generate.is_none() {
             bail!("[cases] needs `inputs` and/or `generate`, otherwise there is nothing to prove");
         }
