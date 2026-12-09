@@ -59,6 +59,7 @@ pub fn materialize_cases(cfg: &Config, root: &Path) -> Result<Vec<Case>> {
             .context("bad `inputs` glob")?
             .filter_map(|p| p.ok())
             .filter(|p| p.is_file())
+            .filter(|p| !p.starts_with(root.join(DIR)))
             .collect();
         paths.sort();
         for p in paths {
