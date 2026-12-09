@@ -54,34 +54,60 @@ pub fn run_check(
     }
     let inputs: Vec<_> = recs.iter().map(|r| r.case.path.clone()).collect();
     let tick = std::sync::Mutex::new(tick);
-    let outcomes = run::run_all(&cfg.rewrite, &inputs, root, cfg.jobs, |i, n| {
-        (tick.lock().unwrap())(i, n)
-    })?;
-    for (i, (r, got)) in recs.iter().zip(outcomes).enumerate() {
-        let diffs = diff::compare(&cfg.compare, &r.outcome, &got);
-        if !diffs.is_empty() {
-            differing += 1;
-            if failures.len() < MAX_KEPT {
-                let mut lines: Vec<String> = diffs.iter().map(|d| d.to_string()).collect();
-                if cfg.compare.output == OutputMode::Image
-                    && diffs.iter().any(|d| matches!(d, diff::Diff::Output { .. }))
-                    && let (Some(a), Some(b)) = (&r.outcome.output, &got.output)
-                    && let Some(png) = diff::visual_diff(a, b, cfg.compare.image_tolerance)
-                {
-                    let dir = root.join(store::DIR).join("diffs");
-                    let file = dir.join(format!("case-{i:05}.png"));
-                    // A bonus file: failing to write it must not fail the check.
-                    if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&file, png).is_ok() {
-                        lines.push(format!(
-                            "    visual diff  {} (original | difference | rewrite)",
-                            file.strip_prefix(root).unwrap_or(&file).display()
-                        ));
-                    }
+    // Compare on the worker as each case finishes: only the (small) diff text is kept.
+    let dir = root.join(store::DIR).join("diffs");
+    let pngs = std::sync::atomic::AtomicUsize::new(0);
+    let results = run::run_all(
+        &cfg.rewrite,
+        &inputs,
+        root,
+        cfg.jobs,
+        |i, n| (tick.lock().unwrap())(i, n),
+        |i, got| {
+            let r = &recs[i];
+            let diffs = diff::compare(&cfg.compare, &r.outcome, &got);
+            if diffs.is_empty() {
+                return Ok(None);
+            }
+            let mut lines: Vec<String> = diffs.iter().map(|d| d.to_string()).collect();
+            // Cases finish in any order, so allow some spare images; extras are removed below.
+            if cfg.compare.output == OutputMode::Image
+                && diffs.iter().any(|d| matches!(d, diff::Diff::Output { .. }))
+                && pngs.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4 * MAX_KEPT
+                && let (Some(a), Some(b)) = (&r.outcome.output, &got.output)
+                && let Some(png) = diff::visual_diff(a, b, cfg.compare.image_tolerance)
+            {
+                let file = dir.join(format!("case-{i:05}.png"));
+                // A bonus file: failing to write it must not fail the check.
+                if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&file, png).is_ok() {
+                    lines.push(format!(
+                        "    visual diff  {} (original | difference | rewrite)",
+                        file.strip_prefix(root).unwrap_or(&file).display()
+                    ));
                 }
-                failures.push(Failure {
-                    case: r.case.label(),
-                    diffs: lines,
-                });
+            }
+            Ok(Some(Failure {
+                case: r.case.label(),
+                diffs: lines,
+            }))
+        },
+    )?;
+    for f in results.into_iter().flatten() {
+        differing += 1;
+        if failures.len() < MAX_KEPT {
+            failures.push(f);
+        }
+    }
+    // Keep only the images that the report refers to.
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        let kept: String = failures
+            .iter()
+            .flat_map(|f| f.diffs.iter())
+            .cloned()
+            .collect();
+        for e in entries.flatten() {
+            if !kept.contains(&*e.file_name().to_string_lossy()) {
+                let _ = std::fs::remove_file(e.path());
             }
         }
     }

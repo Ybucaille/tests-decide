@@ -202,9 +202,14 @@ pub fn record(
     }
     let inputs: Vec<_> = cases.iter().map(|c| c.path.clone()).collect();
     let tick = std::sync::Mutex::new(tick);
-    let outcomes = run::run_all(&cfg.original, &inputs, root, cfg.jobs, |i, n| {
-        (tick.lock().unwrap())("recording", i, n)
-    })?;
+    let outcomes = run::run_all(
+        &cfg.original,
+        &inputs,
+        root,
+        cfg.jobs,
+        |i, n| (tick.lock().unwrap())("recording", i, n),
+        |_, o| Ok(o),
+    )?;
     let timeouts = outcomes.iter().filter(|o| o.timed_out).count();
     let recs: Vec<store::Recording> = cases
         .iter()

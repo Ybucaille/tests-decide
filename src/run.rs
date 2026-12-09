@@ -26,13 +26,15 @@ pub struct Outcome {
 /// Runs `p` on every input, `jobs` at a time, and returns the outcomes in input order.
 /// Programs that write `{output}` share one scratch path (so that it prints the same every
 /// time), so they always run one at a time.
-pub fn run_all(
+pub fn run_all<T: Send>(
     p: &Program,
     inputs: &[std::path::PathBuf],
     cwd: &Path,
     jobs: usize,
     tick: impl Fn(usize, usize) + Sync,
-) -> Result<Vec<Outcome>> {
+    // Called on the worker as soon as case `i` finished, so big outcomes need not pile up.
+    map: impl Fn(usize, Outcome) -> Result<T> + Sync,
+) -> Result<Vec<T>> {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let jobs = if p.run.contains("{output}") {
         1
@@ -44,7 +46,7 @@ pub fn run_all(
     let next = AtomicUsize::new(0);
     // Counting and ticking under one lock keeps the progress from going backwards.
     let done = std::sync::Mutex::new(0usize);
-    let slots: Vec<std::sync::Mutex<Option<Result<Outcome>>>> =
+    let slots: Vec<std::sync::Mutex<Option<Result<T>>>> =
         inputs.iter().map(|_| std::sync::Mutex::new(None)).collect();
     std::thread::scope(|scope| {
         for _ in 0..jobs {
@@ -52,7 +54,7 @@ pub fn run_all(
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(input) = inputs.get(i) else { break };
-                    let r = run(p, input, cwd);
+                    let r = run(p, input, cwd).and_then(|o| map(i, o));
                     let failed = r.is_err();
                     *slots[i].lock().unwrap() = Some(r);
                     let mut d = done.lock().unwrap();
@@ -287,6 +289,7 @@ mod tests {
             &dir,
             6,
             |_, _| {},
+            |_, o| Ok(o),
         )
         .unwrap();
         for (i, o) in outs.iter().enumerate() {
@@ -307,7 +310,7 @@ mod tests {
             })
             .collect();
         let p = prog("cat {input} > {output}; cat {output}", false, 5000);
-        let outs = run_all(&p, &inputs, &dir, 8, |_, _| {}).unwrap();
+        let outs = run_all(&p, &inputs, &dir, 8, |_, _| {}, |_, o| Ok(o)).unwrap();
         for (i, o) in outs.iter().enumerate() {
             assert_eq!(o.stdout, format!("v{i}").as_bytes());
             assert_eq!(o.output.as_deref(), Some(format!("v{i}").as_bytes()));
@@ -315,7 +318,15 @@ mod tests {
         // An input that cannot be read as stdin makes `run` fail: the error comes back as is.
         let mut bad = inputs.clone();
         bad[5] = dir.join("missing.txt");
-        let err = run_all(&prog("cat", true, 5000), &bad, &dir, 4, |_, _| {}).unwrap_err();
+        let err = run_all(
+            &prog("cat", true, 5000),
+            &bad,
+            &dir,
+            4,
+            |_, _| {},
+            |_, o| Ok(o),
+        )
+        .unwrap_err();
         assert!(format!("{err:#}").contains("missing.txt"), "{err:#}");
         let _ = std::fs::remove_dir_all(&dir);
     }
