@@ -98,13 +98,30 @@ fn case_for(path: PathBuf, name: String) -> Result<Case> {
     })
 }
 
+#[derive(Serialize)]
+struct RecordingRef<'a> {
+    case: &'a Case,
+    outcome: &'a Outcome,
+}
+
 pub fn save(root: &Path, recs: &[Recording]) -> Result<()> {
     std::fs::create_dir_all(root.join(DIR))?;
     let tmp = root.join(DIR).join("recordings.jsonl.tmp");
     {
         let mut f = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
         for r in recs {
-            serde_json::to_writer(&mut f, r)?;
+            // Paths are stored relative to the config directory, so a recording is portable.
+            let mut case = r.case.clone();
+            if let Ok(rel) = case.path.strip_prefix(root) {
+                case.path = rel.to_path_buf();
+            }
+            serde_json::to_writer(
+                &mut f,
+                &RecordingRef {
+                    case: &case,
+                    outcome: &r.outcome,
+                },
+            )?;
             f.write_all(b"\n")?;
         }
         f.flush()?;
@@ -127,10 +144,12 @@ pub fn load(root: &Path) -> Result<Vec<Recording>> {
         if line.trim().is_empty() {
             continue;
         }
-        out.push(
-            serde_json::from_str(&line)
-                .with_context(|| format!("{}:{}: corrupt recording", p.display(), n + 1))?,
-        );
+        let mut rec: Recording = serde_json::from_str(&line)
+            .with_context(|| format!("{}:{}: corrupt recording", p.display(), n + 1))?;
+        if rec.case.path.is_relative() {
+            rec.case.path = root.join(&rec.case.path);
+        }
+        out.push(rec);
     }
     Ok(out)
 }
