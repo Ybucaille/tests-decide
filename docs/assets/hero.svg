@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="880" height="330" viewBox="0 0 880 330" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">
+  <rect width="880" height="330" rx="14" fill="#0d1117"/>
+  <rect width="880" height="38" rx="14" fill="#161b22"/><rect y="24" width="880" height="14" fill="#161b22"/>
+  <circle cx="22" cy="19" r="6" fill="#f85149"/><circle cx="42" cy="19" r="6" fill="#d29922"/><circle cx="62" cy="19" r="6" fill="#3fb950"/>
+  <text x="440" y="24" fill="#8b949e" font-size="13" text-anchor="middle">GNU wc 9.4 vs uutils wc 0.13, 1,000 generated inputs</text>
+  <g font-size="15">
+    <text x="28" y="76" fill="#8b949e">$</text><text x="46" y="76" fill="#e6edf3">tests-decide record</text>
+    <text x="28" y="100" fill="#8b949e">recorded 1000 cases from the original into .tests-decide/recordings.jsonl</text>
+    <text x="28" y="134" fill="#8b949e">$</text><text x="46" y="134" fill="#e6edf3">tests-decide check</text>
+    <text x="28" y="160" fill="#e6edf3">  recorded cases       1000</text>
+    <text x="28" y="182" fill="#e6edf3">  identical             316</text>
+    <text x="28" y="204" fill="#f85149">  differing             684</text>
+    <text x="28" y="226" fill="#8b949e">  compared         stdout, stderr, exit code, byte for byte</text>
+    <text x="28" y="258" fill="#f85149">✗ generated #1  (1 byte: 0xc1)</text>
+    <text x="28" y="280" fill="#e6edf3">    stdout   first difference at byte 2</text>
+    <text x="28" y="302" fill="#3fb950">      original  0 0 1</text><text x="250" y="302" fill="#f85149">rewrite  0 1 1</text>
+  </g>
+</svg>

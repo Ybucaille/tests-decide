@@ -1,0 +1,10 @@
+# A "port" of cat with one planted bug: on empty input it prints a stray newline.
+# `tests-decide check` must fail here. CI runs this on every push.
+[original]
+run = "cat {input}"
+
+[rewrite]
+run = "cat {input}; [ -s {input} ] || echo"
+
+[cases]
+generate = { kind = "bytes", count = 1000, max_size = "8KiB", seed = 1 }

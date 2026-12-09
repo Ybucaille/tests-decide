@@ -1,0 +1,190 @@
+use anyhow::{Context, Result, bail};
+use serde::Deserialize;
+use std::path::Path;
+
+pub const CONFIG_FILE: &str = "tests-decide.toml";
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    pub original: Program,
+    pub rewrite: Program,
+    #[serde(default)]
+    pub cases: Cases,
+    #[serde(default)]
+    pub compare: Compare,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Program {
+    /// Shell command. `{input}` is replaced by the (quoted) path of the case file.
+    pub run: String,
+    /// Feed the case file on stdin.
+    #[serde(default)]
+    pub stdin: bool,
+    #[serde(default = "default_timeout")]
+    pub timeout_ms: u64,
+}
+
+fn default_timeout() -> u64 {
+    10_000
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cases {
+    /// Glob of input files, relative to the config file.
+    pub inputs: Option<String>,
+    pub generate: Option<Generate>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Generate {
+    pub kind: GenKind,
+    pub count: usize,
+    /// Max size in bytes; accepts "64KiB", "1MiB" or a plain number.
+    #[serde(default = "default_max_size")]
+    pub max_size: Size,
+    #[serde(default)]
+    pub seed: u64,
+}
+
+fn default_max_size() -> Size {
+    Size(4096)
+}
+
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum GenKind {
+    /// Arbitrary bytes.
+    Bytes,
+    /// Printable ASCII lines, with some tabs, empty lines and a missing final newline sometimes.
+    Lines,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Size(pub usize);
+
+impl<'de> Deserialize<'de> for Size {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            N(usize),
+            S(String),
+        }
+        match Raw::deserialize(d)? {
+            Raw::N(n) => Ok(Size(n)),
+            Raw::S(s) => parse_size(&s).map(Size).map_err(serde::de::Error::custom),
+        }
+    }
+}
+
+fn parse_size(s: &str) -> Result<usize> {
+    let s = s.trim();
+    let (num, mult) = if let Some(n) = s.strip_suffix("KiB") {
+        (n, 1024)
+    } else if let Some(n) = s.strip_suffix("MiB") {
+        (n, 1024 * 1024)
+    } else if let Some(n) = s.strip_suffix('B') {
+        (n, 1)
+    } else {
+        (s, 1)
+    };
+    let n: usize = num
+        .trim()
+        .parse()
+        .with_context(|| format!("bad size {s:?}"))?;
+    Ok(n * mult)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Compare {
+    #[serde(default = "exact")]
+    pub stdout: Mode,
+    #[serde(default = "exact")]
+    pub stderr: Mode,
+    #[serde(default = "exact")]
+    pub exit_code: Mode,
+}
+
+impl Default for Compare {
+    fn default() -> Self {
+        Compare {
+            stdout: Mode::Exact,
+            stderr: Mode::Exact,
+            exit_code: Mode::Exact,
+        }
+    }
+}
+
+fn exact() -> Mode {
+    Mode::Exact
+}
+
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Exact,
+    Ignore,
+}
+
+impl Config {
+    pub fn load(path: &Path) -> Result<Config> {
+        let text = std::fs::read_to_string(path).with_context(|| {
+            format!(
+                "cannot read {} (run `tests-decide init` first)",
+                path.display()
+            )
+        })?;
+        let cfg: Config =
+            toml::from_str(&text).with_context(|| format!("invalid {}", path.display()))?;
+        if cfg.cases.inputs.is_none() && cfg.cases.generate.is_none() {
+            bail!("[cases] needs `inputs` and/or `generate`, otherwise there is nothing to prove");
+        }
+        Ok(cfg)
+    }
+}
+
+pub const TEMPLATE: &str = r#"# tests-decide configuration.
+# `{input}` is replaced by the path of each case file.
+
+[original]
+run = "cat {input}"
+# stdin = true        # feed the case on stdin instead
+# timeout_ms = 10000
+
+[rewrite]
+run = "./target/release/my-cat {input}"
+
+[cases]
+inputs = "corpus/**/*"
+generate = { kind = "bytes", count = 500, max_size = "64KiB", seed = 42 }
+
+[compare]
+stdout = "exact"
+stderr = "exact"
+exit_code = "exact"
+"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes() {
+        assert_eq!(parse_size("64KiB").unwrap(), 65536);
+        assert_eq!(parse_size("1MiB").unwrap(), 1 << 20);
+        assert_eq!(parse_size("12").unwrap(), 12);
+    }
+
+    #[test]
+    fn template_parses() {
+        let cfg: Config = toml::from_str(TEMPLATE).unwrap();
+        assert_eq!(cfg.compare.stdout, Mode::Exact);
+        assert_eq!(cfg.cases.generate.unwrap().max_size.0, 65536);
+    }
+}

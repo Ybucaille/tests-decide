@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="200" viewBox="0 0 880 200" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+  <rect width="880" height="200" rx="14" fill="#0d1117"/>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8b949e"/></marker></defs>
+  <g font-size="14" text-anchor="middle">
+    <rect x="24" y="30" width="150" height="56" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="99" y="54" fill="#e6edf3" font-weight="600">cases</text><text x="99" y="74" fill="#8b949e" font-size="12">your files + generated</text>
+    <rect x="250" y="30" width="170" height="56" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="335" y="54" fill="#e6edf3" font-weight="600">original</text><text x="335" y="74" fill="#8b949e" font-size="12">any binary or command</text>
+    <rect x="250" y="116" width="170" height="56" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="335" y="140" fill="#e6edf3" font-weight="600">rewrite</text><text x="335" y="160" fill="#8b949e" font-size="12">yours, or your agent's</text>
+    <rect x="496" y="30" width="150" height="56" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="571" y="54" fill="#e6edf3" font-weight="600">recording</text><text x="571" y="74" fill="#8b949e" font-size="12">stdout, stderr, exit</text>
+    <rect x="496" y="116" width="150" height="56" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="571" y="140" fill="#e6edf3" font-weight="600">replay</text><text x="571" y="160" fill="#8b949e" font-size="12">same inputs</text>
+    <rect x="722" y="73" width="134" height="56" rx="10" fill="#0f2a17" stroke="#3fb950"/>
+    <text x="789" y="97" fill="#3fb950" font-weight="600">check</text><text x="789" y="117" fill="#8b949e" font-size="12">0 differing or fail</text>
+  </g>
+  <g stroke="#8b949e" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <path d="M174 58H248"/><path d="M174 58C210 58 210 144 248 144"/>
+    <path d="M420 58H494"/><path d="M420 144H494"/>
+    <path d="M646 58C690 58 690 101 720 101"/><path d="M646 144C690 144 690 101 720 101"/>
+  </g>
+  <text x="459" y="50" fill="#8b949e" font-size="11" text-anchor="middle" font-family="ui-monospace,monospace">record</text>
+  <text x="459" y="136" fill="#8b949e" font-size="11" text-anchor="middle" font-family="ui-monospace,monospace">check</text>
+</svg>

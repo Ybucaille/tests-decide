@@ -1,0 +1,170 @@
+<p align="center">
+  <img src="docs/assets/logo.svg" width="120" height="120" alt="tests-decide logo: two columns of lines, a diff bar between them, and a green check">
+</p>
+
+<h1 align="center">tests-decide</h1>
+
+<p align="center"><b>Prove your rewrite behaves exactly like the original. Black-box, byte for byte.<br>For rewrites by people or by coding agents. You don't need the original's source.</b></p>
+
+<p align="center">
+<a href="https://github.com/Ybucaille/tests-decide/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Ybucaille/tests-decide/ci.yml?branch=main&style=flat&colorA=0d1117&label=ci" alt="CI status"></a>
+<a href="https://github.com/Ybucaille/tests-decide/stargazers"><img src="https://img.shields.io/github/stars/Ybucaille/tests-decide?style=flat&colorA=0d1117&colorB=3fb950&label=stars" alt="GitHub stars"></a>
+<a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-0d1117?style=flat&colorA=0d1117&colorB=3fb950" alt="MIT or Apache-2.0"></a>
+<a href="https://ko-fi.com/pivuche"><img src="https://img.shields.io/badge/support-ko--fi-0d1117?style=flat&colorA=0d1117&colorB=db61a2" alt="Support on Ko-fi"></a>
+<img src="https://img.shields.io/badge/status-v0.1%20early-0d1117?style=flat&colorA=0d1117&colorB=d29922" alt="status: v0.1, early">
+</p>
+
+> Coding agents made rewriting cheap. The hard part is the question that comes after: **is it the same program?**
+> tests-decide runs the original on thousands of inputs, records what it did, replays the same inputs on your rewrite, and fails on the first byte that differs.
+> No model inside, no tolerance thresholds, no "close enough".
+
+<p align="center">
+  <img src="docs/assets/hero.svg" width="880" alt="tests-decide check on GNU wc vs uutils wc: 1000 cases, 316 identical, 684 differing; the first difference is a single 0xc1 byte counted as a word by one and not the other">
+</p>
+
+**Contents:** [Why](#why) · [Install](#install) · [Try it in 60 seconds](#try-it-in-60-seconds) · [Results](#results) · [How it works](#how-it-works) · [Configuration](#configuration) · [Use it with an agent](#use-it-with-an-agent) · [Roadmap](#roadmap) · [Limits](#limits) · [Sponsors](#sponsors) · [License](#license)
+
+## Why
+
+- **Done means same behavior, not "it compiles" or "the tests I wrote pass".** `check` exits 0 only when every recorded case matches on stdout, stderr and exit code.
+- **Black-box.** The original can be a binary from 2009, a shell pipeline, a Python script or a closed-source tool. If it runs, it can be the oracle.
+- **Any target language.** Rust, Zig, Go, C, TypeScript. tests-decide only sees processes.
+- **Reproducible.** Generated inputs come from a fixed seed, recordings are plain JSON lines, and every case is hashed: if an input changes after recording, `check` refuses to run.
+- **Finds real divergences.** On its first run it found one between GNU `wc` and uutils `wc` ([Results](#results)).
+
+## Install
+
+```sh
+cargo install --git https://github.com/Ybucaille/tests-decide
+```
+
+Linux and macOS. Windows support is on the [roadmap](#roadmap). A crates.io release and prebuilt binaries come with v0.2.
+
+## Try it in 60 seconds
+
+```sh
+mkdir demo && cd demo
+tests-decide init                 # writes tests-decide.toml
+```
+
+Edit the two commands, for example your Rust `cat` against the real one:
+
+```toml
+[original]
+run = "cat -A {input}"
+
+[rewrite]
+run = "./target/release/my-cat -A {input}"
+
+[cases]
+inputs   = "corpus/**/*"                                          # your own files, if any
+generate = { kind = "bytes", count = 1000, max_size = "8KiB", seed = 1 }
+```
+
+```sh
+tests-decide record               # runs the original on every case and saves what it did
+tests-decide check                # replays on the rewrite, exits 1 on any difference
+```
+
+```
+  recorded cases       1000
+  identical             985
+  differing              15
+  compared         stdout, stderr, exit code, byte for byte
+
+✗ generated #0 (seed 1)  (0 bytes, sha256 e3b0c44298fc…)
+    stdout       first difference at byte 0 (original 0 bytes, rewrite 1 bytes)
+      original
+      rewrite   \n
+```
+
+## Results
+
+GNU coreutils 9.4 against [uutils coreutils](https://github.com/uutils/coreutils) 0.13, 1,000 generated inputs per command (seed 1, up to 8 KiB each). Reproduce it with [`examples/coreutils/run.sh`](examples/coreutils/run.sh).
+
+| Command | Inputs | Identical |
+|---|---|---|
+| `cat -A` | random bytes | **1000 / 1000** ✓ |
+| `cut -d' ' -f2,4` | text lines | **1000 / 1000** ✓ |
+| `base64` | random bytes | **1000 / 1000** ✓ |
+| `fold -w 17 -s` | text lines | **1000 / 1000** ✓ |
+| `nl -ba` | text lines | **1000 / 1000** ✓ |
+| `tac` | text lines | **1000 / 1000** ✓ |
+| `od -c` | random bytes | **1000 / 1000** ✓ |
+| `wc` (stdin) | text lines | **1000 / 1000** ✓ |
+| `wc FILE` | random bytes | **316 / 1000** ✗ |
+
+The `wc` difference is in the word count. GNU `wc` 9.4 does not count a lone non-printable byte (such as `0x00`, `0x7f` or `0xc1`) as a word, and uutils does. Text input matches on every case. Whether this is a bug or an intended difference from newer GNU releases is still to be checked upstream.
+
+## How it works
+
+<p align="center">
+  <img src="docs/assets/how-it-works.svg" width="880" alt="Cases go to the original (record) and to the rewrite (check). The recording and the replay are compared; check passes only with 0 differing cases.">
+</p>
+
+1. **Cases.** Your own files (`inputs`, a glob) and generated ones (`generate`). Generated cases always include the empty input, a 1-byte input and a max-size input, and lean toward small sizes, where most edge cases live.
+2. **`record`** runs the original on each case through `sh -c`, with `{input}` replaced by the quoted path, or the case piped on stdin with `stdin = true`. It saves stdout, stderr, exit code and timeouts to `.tests-decide/recordings.jsonl`, with the sha256 of each input.
+3. **`check`** verifies each input is unchanged, runs the rewrite on it, and compares. For each differing case it prints the first differing byte with context, escaping non-printable bytes so binary output stays exact. It exits `0` when everything matches, `1` when something differs and `2` on errors, so it works as a CI gate as is.
+
+## Configuration
+
+```toml
+[original]
+run = "gzip -c {input}"     # shell command; {input} = path of the case
+stdin = false               # true: pipe the case on stdin instead
+timeout_ms = 10000          # a timeout is recorded and must happen on the rewrite too
+
+[rewrite]
+run = "./target/release/mygzip -c {input}"
+
+[cases]
+inputs = "corpus/**/*"
+generate = { kind = "bytes", count = 5000, max_size = "1MiB", seed = 42 }   # kind: bytes | lines
+
+[compare]
+stdout = "exact"            # exact | ignore
+stderr = "exact"
+exit_code = "exact"
+```
+
+| Command | What it does |
+|---|---|
+| `tests-decide init` | Write a starter `tests-decide.toml` |
+| `tests-decide record` | Run the original on every case and save what it did |
+| `tests-decide check [--show N]` | Replay on the rewrite, print the first N differing cases, exit 1 if any differ |
+
+## Use it with an agent
+
+`check` is a stopping rule an agent can't argue with. Paste this into Claude Code, Codex or Cursor:
+
+```text
+Port <tool> to Rust in ./port. The original is `<command>`.
+Run `tests-decide init`, set [original] to the original command and [rewrite] to the port, then `tests-decide record`.
+You are done only when `tests-decide check` exits 0. When a case differs, fix the cause in the port: never edit the recording or the config to make it pass.
+```
+
+An MCP server, so agents can call `record`, `check` and `explain_diff` as tools, is planned for v0.2.
+
+## Roadmap
+
+| | Feature |
+|---|---|
+| ✅ v0.1 | `init`, `record`, `check`; stdout, stderr and exit code, byte for byte; seeded generator; timeouts; CI gate |
+| 🔜 v0.2 | Output files compared too; lockfile with versions and hashes; crates.io and prebuilt binaries |
+| 🔜 v0.3 | `image-exact` with a visual diff (original, diff, rewrite) for renderers and game engines; SVG proof badges with a GitHub Action |
+| 🔜 v0.4 | MCP server; `trace` mode for step-by-step state (emulators, physics, VMs); Windows |
+
+## Limits
+
+- **You only prove what you recorded.** Inputs no case covers are not proven. More cases and your own corpus help; nothing makes it exhaustive.
+- **Deterministic programs only.** Output that depends on time, randomness, PIDs or absolute paths will differ for honest reasons. Filters for those are planned; for now, set the stream to `ignore` or make the program deterministic.
+- **Behavior, not speed, concurrency or security.** Those need their own tests.
+- **Don't use a rewrite to change a license.** A port that matches the original's behavior case by case is still closely tied to it. Keep the original license unless you truly wrote it from scratch.
+
+## Sponsors
+
+tests-decide is built and maintained by one person, [Yann Bucaille](https://github.com/Ybucaille). If it saved you a migration week, [support it on Ko-fi](https://ko-fi.com/pivuche).
+
+## License
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
