@@ -152,7 +152,7 @@ image_tolerance = 0         # output = "image" only: allowed difference per colo
 |---|---|
 | `tests-decide init` | Write a starter `tests-decide.toml` |
 | `tests-decide record` | Run the original on every case and save what it did |
-| `tests-decide check [--show N]` | Replay on the rewrite, print the first N differing cases, exit 1 if any differ |
+| `tests-decide check [--show N] [--json]` | Replay on the rewrite, print the first N differing cases (or the whole report as JSON), exit 1 if any differ |
 | `tests-decide badge [-o FILE]` | Write an SVG proof badge from the last `check` |
 | `tests-decide mcp` | Serve `record` and `check` as MCP tools on stdio |
 
@@ -192,6 +192,8 @@ Or give the agent tools instead of a shell command. `tests-decide mcp` is an MCP
 ```
 
 `record` runs the original on every case. `check` replays the rewrite and returns `done: true` only when every case is identical; otherwise it returns the first differing cases with the first differing byte and tells the agent to fix the rewrite, not the recording. Claude Code: `claude mcp add tests-decide -- tests-decide mcp`.
+
+For a step-by-step guide see [docs/agents.md](docs/agents.md).
 
 ## Roadmap
 
