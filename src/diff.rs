@@ -134,8 +134,8 @@ fn image_diff(a: &[u8], b: &[u8], tol: u8) -> Option<String> {
 /// or would make a picture too big to be useful.
 pub fn visual_diff(a: &[u8], b: &[u8], tol: u8) -> Option<Vec<u8>> {
     let (ia, ib) = (
-        image::load_from_memory(a).ok()?.to_rgba8(),
-        image::load_from_memory(b).ok()?.to_rgba8(),
+        image::load_from_memory(a).ok()?.to_rgba16(),
+        image::load_from_memory(b).ok()?.to_rgba16(),
     );
     let (w, h) = ia.dimensions();
     if (w, h) != ib.dimensions() || u64::from(w) * u64::from(h) > 4_000_000 {
@@ -147,17 +147,21 @@ pub fn visual_diff(a: &[u8], b: &[u8], tol: u8) -> Option<Vec<u8>> {
         for x in 0..w {
             let (pa, pb) = (ia.get_pixel(x, y).0, ib.get_pixel(x, y).0);
             let d = (0..4).map(|i| pa[i].abs_diff(pb[i])).max().unwrap_or(0);
-            let same = d <= tol || (pa[3] == 0 && pb[3] == 0);
+            let same = d <= u16::from(tol) * 257 || (pa[3] == 0 && pb[3] == 0);
             let mid = if same {
-                let g =
-                    ((u32::from(pa[0]) + u32::from(pa[1]) + u32::from(pa[2])) / 3 / 4 + 100) as u8;
+                let g = ((u32::from(pa[0]) + u32::from(pa[1]) + u32::from(pa[2])) / 3 / 257 / 4
+                    + 100) as u8;
                 [g, g, g, 255]
             } else {
                 [255, 0, 0, 255]
             };
-            out.put_pixel(x, y, image::Rgba(pa));
+            out.put_pixel(x, y, image::Rgba(pa.map(|v| (v / 257) as u8)));
             out.put_pixel(x + w + GAP, y, image::Rgba(mid));
-            out.put_pixel(x + 2 * (w + GAP), y, image::Rgba(pb));
+            out.put_pixel(
+                x + 2 * (w + GAP),
+                y,
+                image::Rgba(pb.map(|v| (v / 257) as u8)),
+            );
         }
     }
     let mut buf = std::io::Cursor::new(Vec::new());
