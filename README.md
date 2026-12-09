@@ -153,6 +153,7 @@ image_tolerance = 0         # output = "image" only: allowed difference per colo
 | `tests-decide init` | Write a starter `tests-decide.toml` |
 | `tests-decide record` | Run the original on every case and save what it did |
 | `tests-decide check [--show N] [--json]` | Replay on the rewrite, print the first N differing cases, exit 1 if any differ. `--json` prints the report instead (exact counts, first 50 failures) |
+| `tests-decide -j N record` / `check` | Run N cases at once (default 1; `{output}` programs stay sequential). Same results as sequential for programs that do not share files between runs and are not timing-sensitive (a timeout caused by load is recorded as part of the proof: use `-j 1` if `record` reports timeouts) |
 | `tests-decide minimize [--case N]` | Shrink a failing case until no single byte can be removed and the rewrite still differs from the original (delta debugging; runs both programs live, so the original must be available) |
 | `tests-decide badge [-o FILE]` | Write an SVG proof badge from the last `check` |
 | `tests-decide mcp` | Serve `record`, `minimize` and `check` as MCP tools on stdio |

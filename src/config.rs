@@ -16,6 +16,9 @@ pub struct Config {
     /// The file as read, for the lockfile.
     #[serde(skip)]
     pub raw: String,
+    /// How many cases run at once (`--jobs`). Not part of the proof, so not in the lock.
+    #[serde(skip, default = "one")]
+    pub jobs: usize,
     /// `<config name>.lock`, next to the config file.
     #[serde(skip)]
     pub lock_path: std::path::PathBuf,
@@ -39,6 +42,10 @@ pub struct Program {
 
 fn default_output_name() -> String {
     "out.bin".into()
+}
+
+fn one() -> usize {
+    1
 }
 
 fn default_timeout() -> u64 {

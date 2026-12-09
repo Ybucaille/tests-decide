@@ -23,6 +23,58 @@ pub struct Outcome {
     pub output: Option<Vec<u8>>,
 }
 
+/// Runs `p` on every input, `jobs` at a time, and returns the outcomes in input order.
+/// Programs that write `{output}` share one scratch path (so that it prints the same every
+/// time), so they always run one at a time.
+pub fn run_all(
+    p: &Program,
+    inputs: &[std::path::PathBuf],
+    cwd: &Path,
+    jobs: usize,
+    tick: impl Fn(usize, usize) + Sync,
+) -> Result<Vec<Outcome>> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let jobs = if p.run.contains("{output}") {
+        1
+    } else {
+        // Each job is a process plus helper threads and pipes: bound it, whatever -j says.
+        let cap = std::thread::available_parallelism().map_or(4, |n| n.get()) * 4;
+        jobs.clamp(1, cap.min(inputs.len().max(1)))
+    };
+    let next = AtomicUsize::new(0);
+    // Counting and ticking under one lock keeps the progress from going backwards.
+    let done = std::sync::Mutex::new(0usize);
+    let slots: Vec<std::sync::Mutex<Option<Result<Outcome>>>> =
+        inputs.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|scope| {
+        for _ in 0..jobs {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(input) = inputs.get(i) else { break };
+                    let r = run(p, input, cwd);
+                    let failed = r.is_err();
+                    *slots[i].lock().unwrap() = Some(r);
+                    let mut d = done.lock().unwrap();
+                    *d += 1;
+                    tick(*d, inputs.len());
+                    if failed {
+                        next.store(inputs.len(), Ordering::Relaxed); // stop handing out work
+                    }
+                }
+            });
+        }
+    });
+    let mut out = Vec::with_capacity(inputs.len());
+    for slot in slots {
+        match slot.into_inner().unwrap() {
+            Some(r) => out.push(r?),
+            None => anyhow::bail!("a run was skipped after an earlier error"),
+        }
+    }
+    Ok(out)
+}
+
 /// Removes the output directory on every exit path, errors included.
 struct TmpDir(std::path::PathBuf);
 
@@ -42,7 +94,7 @@ pub fn run(p: &Program, input: &Path, cwd: &Path) -> Result<Outcome> {
         .run
         .replace("{input}", &sh_quote(&input.to_string_lossy()));
     // One fixed, emptied directory per run: the path is the same on record and check, so a
-    // program that prints it still compares equal. Runs are sequential.
+    // program that prints it still compares equal. Programs that use {output} are always run one at a time by `run_all`.
     let out_dir = if cmd.contains("{output}") {
         let d = cwd.join(crate::store::DIR).join("tmp");
         let _ = std::fs::remove_dir_all(&d);
@@ -57,7 +109,10 @@ pub fn run(p: &Program, input: &Path, cwd: &Path) -> Result<Outcome> {
     };
     // Read before spawning, so an error cannot leave a running child behind.
     let stdin_data = if p.stdin {
-        Some(std::fs::read(input)?)
+        Some(
+            std::fs::read(input)
+                .with_context(|| format!("cannot read case {}", input.display()))?,
+        )
     } else {
         None
     };
@@ -213,6 +268,56 @@ mod tests {
         )
         .unwrap();
         assert_eq!(o.output, None);
+    }
+
+    #[test]
+    fn run_all_keeps_input_order_in_parallel() {
+        let dir = std::env::temp_dir().join(format!("td-runall-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let inputs: Vec<_> = (0..20)
+            .map(|i| {
+                let f = dir.join(format!("{i}.txt"));
+                std::fs::write(&f, format!("case {i}")).unwrap();
+                f
+            })
+            .collect();
+        let outs = run_all(
+            &prog("cat {input}", false, 5000),
+            &inputs,
+            &dir,
+            6,
+            |_, _| {},
+        )
+        .unwrap();
+        for (i, o) in outs.iter().enumerate() {
+            assert_eq!(o.stdout, format!("case {i}").as_bytes());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_all_output_stays_sequential_and_errors_surface() {
+        let dir = std::env::temp_dir().join(format!("td-runall2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let inputs: Vec<_> = (0..12)
+            .map(|i| {
+                let f = dir.join(format!("{i}.txt"));
+                std::fs::write(&f, format!("v{i}")).unwrap();
+                f
+            })
+            .collect();
+        let p = prog("cat {input} > {output}; cat {output}", false, 5000);
+        let outs = run_all(&p, &inputs, &dir, 8, |_, _| {}).unwrap();
+        for (i, o) in outs.iter().enumerate() {
+            assert_eq!(o.stdout, format!("v{i}").as_bytes());
+            assert_eq!(o.output.as_deref(), Some(format!("v{i}").as_bytes()));
+        }
+        // An input that cannot be read as stdin makes `run` fail: the error comes back as is.
+        let mut bad = inputs.clone();
+        bad[5] = dir.join("missing.txt");
+        let err = run_all(&prog("cat", true, 5000), &bad, &dir, 4, |_, _| {}).unwrap_err();
+        assert!(format!("{err:#}").contains("missing.txt"), "{err:#}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

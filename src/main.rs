@@ -24,6 +24,10 @@ struct Cli {
     /// Path to the config file.
     #[arg(short, long, global = true, default_value = CONFIG_FILE)]
     config: PathBuf,
+    /// Run this many cases at once in `record` and `check` (default 1, capped at 4x the CPUs). Programs that use `{output}` stay sequential.
+    /// Timing-sensitive programs may time out under load: raise `timeout_ms` with it.
+    #[arg(short, long, global = true, default_value_t = 1)]
+    jobs: usize,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -100,7 +104,8 @@ fn real_main() -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Record { locked } => {
-            let (cfg, root) = load(&cli.config)?;
+            let (mut cfg, root) = load(&cli.config)?;
+            cfg.jobs = cli.jobs.max(1);
             let r = record(&cfg, &root, locked, progress)?;
             end_progress();
             println!(
@@ -113,6 +118,12 @@ fn real_main() -> Result<ExitCode> {
                     "warning: {} cases timed out on the original; they are kept and must time out on the rewrite too",
                     r.timeouts
                 );
+                if cli.jobs > 1 {
+                    println!(
+                        "         you used -j {}: a timeout caused by load becomes part of the proof, run `record` with -j 1 to be sure",
+                        cli.jobs
+                    );
+                }
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -151,7 +162,8 @@ fn real_main() -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Check { show, json } => {
-            let (cfg, root) = load(&cli.config)?;
+            let (mut cfg, root) = load(&cli.config)?;
+            cfg.jobs = cli.jobs.max(1);
             check_cmd(&cfg, &root, show, json)
         }
     }
@@ -179,7 +191,7 @@ pub fn record(
     cfg: &Config,
     root: &Path,
     locked: bool,
-    mut tick: impl FnMut(&str, usize, usize),
+    tick: impl FnMut(&str, usize, usize) + Send,
 ) -> Result<Recorded> {
     if locked {
         lock::check_unchanged_config(&cfg.lock_path, &cfg.raw)?;
@@ -188,19 +200,20 @@ pub fn record(
     if cases.is_empty() {
         bail!("no cases: `inputs` matched no file and nothing was generated");
     }
-    let mut recs = Vec::with_capacity(cases.len());
-    let mut timeouts = 0;
-    for (i, c) in cases.iter().enumerate() {
-        let out = run::run(&cfg.original, &c.path, root)?;
-        if out.timed_out {
-            timeouts += 1;
-        }
-        recs.push(store::Recording {
+    let inputs: Vec<_> = cases.iter().map(|c| c.path.clone()).collect();
+    let tick = std::sync::Mutex::new(tick);
+    let outcomes = run::run_all(&cfg.original, &inputs, root, cfg.jobs, |i, n| {
+        (tick.lock().unwrap())("recording", i, n)
+    })?;
+    let timeouts = outcomes.iter().filter(|o| o.timed_out).count();
+    let recs: Vec<store::Recording> = cases
+        .iter()
+        .zip(outcomes)
+        .map(|(c, outcome)| store::Recording {
             case: c.clone(),
-            outcome: out,
-        });
-        tick("recording", i + 1, cases.len());
-    }
+            outcome,
+        })
+        .collect();
     store::save(root, &recs)?;
     lock::write(root, &cfg.lock_path, &cfg.raw, recs.len())?;
     // A recording from another run makes the old report meaningless.

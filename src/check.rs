@@ -33,21 +33,31 @@ impl Report {
 
 pub const REPORT_FILE: &str = ".tests-decide/report.json";
 
-pub fn run_check(cfg: &Config, root: &Path, mut tick: impl FnMut(usize, usize)) -> Result<Report> {
+pub fn run_check(
+    cfg: &Config,
+    root: &Path,
+    tick: impl FnMut(usize, usize) + Send,
+) -> Result<Report> {
     lock::verify(root, &cfg.lock_path, &cfg.raw)?;
     let recs = store::load(root)?;
     let _ = std::fs::remove_dir_all(root.join(store::DIR).join("diffs"));
     let total = recs.len();
     let mut differing = 0;
     let mut failures = Vec::new();
-    for (i, r) in recs.iter().enumerate() {
+    for r in &recs {
         if store::sha256_file(&r.case.path)? != r.case.sha256 {
             bail!(
                 "case {} changed since it was recorded; run `tests-decide record` again",
                 r.case.path.display()
             );
         }
-        let got = run::run(&cfg.rewrite, &r.case.path, root)?;
+    }
+    let inputs: Vec<_> = recs.iter().map(|r| r.case.path.clone()).collect();
+    let tick = std::sync::Mutex::new(tick);
+    let outcomes = run::run_all(&cfg.rewrite, &inputs, root, cfg.jobs, |i, n| {
+        (tick.lock().unwrap())(i, n)
+    })?;
+    for (i, (r, got)) in recs.iter().zip(outcomes).enumerate() {
         let diffs = diff::compare(&cfg.compare, &r.outcome, &got);
         if !diffs.is_empty() {
             differing += 1;
@@ -74,7 +84,6 @@ pub fn run_check(cfg: &Config, root: &Path, mut tick: impl FnMut(usize, usize)) 
                 });
             }
         }
-        tick(i + 1, total);
     }
     let report = Report {
         total,
