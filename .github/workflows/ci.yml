@@ -70,3 +70,19 @@ jobs:
           cd examples/planted-bug
           ../../target/release/tests-decide record
           if ../../target/release/tests-decide -j 4 check; then echo "planted bug was NOT caught"; exit 1; fi
+  sd-vs-sed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/sd
+          key: sd-1.0.0
+      - run: command -v sd || cargo install sd --locked --version 1.0.0
+      - run: cargo build --release
+      - name: README numbers for sd against sed
+        run: |
+          PATH=$PWD/target/release:$PATH sh examples/sd-vs-sed/run.sh | tee /tmp/sd.txt
+          test "$(grep -c "identical 1000" /tmp/sd.txt)" = 6
+          grep -q "emptymatch .*identical 318" /tmp/sd.txt
