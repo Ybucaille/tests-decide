@@ -30,7 +30,7 @@ When a case differs, fix the cause in the port. Never touch the recording, the c
 claude mcp add tests-decide -- tests-decide mcp --config /path/to/tests-decide.toml
 ```
 
-Other clients: command `tests-decide`, args `["mcp", "--config", "/path/to/tests-decide.toml"]`. The agent then calls `check` and stops when it returns `done: true`. `record` is also exposed but runs in locked mode.
+Other clients: command `tests-decide`, args `["mcp", "--config", "/path/to/tests-decide.toml"]`. The agent then calls `check` and stops when it returns `done: true`. `record` is also exposed but runs in locked mode, and `minimize` shrinks a failing case to a short counterexample (it runs the original live, so it needs the original on the same machine; it cannot make `check` pass).
 
 ## 3. In CI
 

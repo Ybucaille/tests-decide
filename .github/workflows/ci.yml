@@ -23,6 +23,11 @@ jobs:
           grep -q "15/1000 differ" /tmp/badge.svg
           printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"check","arguments":{"show":1}}}' \
             | ../../target/release/tests-decide mcp | grep -q '\\"done\\": false'
+      - name: minimize shrinks the planted bug to the empty input
+        run: |
+          cd examples/planted-bug
+          ../../target/release/tests-decide minimize | tee /tmp/min.txt
+          grep -q "minimal failing input: 0 bytes" /tmp/min.txt
       - name: image comparison example
         run: |
           sudo apt-get update >/dev/null && sudo apt-get install -y imagemagick python3-pil >/dev/null

@@ -152,9 +152,10 @@ image_tolerance = 0         # output = "image" only: allowed difference per colo
 |---|---|
 | `tests-decide init` | Write a starter `tests-decide.toml` |
 | `tests-decide record` | Run the original on every case and save what it did |
-| `tests-decide check [--show N] [--json]` | Replay on the rewrite, print the first N differing cases (or the whole report as JSON), exit 1 if any differ |
+| `tests-decide check [--show N] [--json]` | Replay on the rewrite, print the first N differing cases, exit 1 if any differ. `--json` prints the report instead (exact counts, first 50 failures) |
+| `tests-decide minimize [--case N]` | Shrink a failing case until no single byte can be removed and the rewrite still differs from the original (delta debugging; runs both programs live, so the original must be available) |
 | `tests-decide badge [-o FILE]` | Write an SVG proof badge from the last `check` |
-| `tests-decide mcp` | Serve `record` and `check` as MCP tools on stdio |
+| `tests-decide mcp` | Serve `record`, `minimize` and `check` as MCP tools on stdio |
 
 ### Lockfile: a pass you can trust
 
@@ -185,13 +186,13 @@ Run `tests-decide init`, set [original] to the original command and [rewrite] to
 You are done only when `tests-decide check` exits 0. When a case differs, fix the cause in the port: never edit the recording or the config to make it pass.
 ```
 
-Or give the agent tools instead of a shell command. `tests-decide mcp` is an MCP server (stdio) with two tools:
+Or give the agent tools instead of a shell command. `tests-decide mcp` is an MCP server (stdio) with three tools:
 
 ```json
 { "mcpServers": { "tests-decide": { "command": "tests-decide", "args": ["mcp", "--config", "tests-decide.toml"] } } }
 ```
 
-`record` runs the original on every case. `check` replays the rewrite and returns `done: true` only when every case is identical; otherwise it returns the first differing cases with the first differing byte and tells the agent to fix the rewrite, not the recording. Claude Code: `claude mcp add tests-decide -- tests-decide mcp`.
+`record` runs the original on every case. `minimize` shrinks the first failing case to a minimal counterexample. `check` replays the rewrite and returns `done: true` only when every case is identical; otherwise it returns the first differing cases with the first differing byte and tells the agent to fix the rewrite, not the recording. Claude Code: `claude mcp add tests-decide -- tests-decide mcp`.
 
 For a step-by-step guide see [docs/agents.md](docs/agents.md).
 
