@@ -1,0 +1,217 @@
+//! End-to-end tests: run the real binary on tiny proofs.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+fn bin() -> &'static str {
+    env!("CARGO_BIN_EXE_tests-decide")
+}
+
+struct Proof {
+    dir: PathBuf,
+}
+
+impl Proof {
+    fn new(name: &str, rewrite: &str, extra: &str) -> Proof {
+        let dir = std::env::temp_dir().join(format!("td-e2e-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let toml = format!(
+            "[original]\nrun = \"cat {{input}}\"\n[rewrite]\nrun = \"{rewrite}\"\n[cases]\ngenerate = {{ kind = \"lines\", count = 40, max_size = 300, seed = 5 }}\n{extra}"
+        );
+        std::fs::write(dir.join("tests-decide.toml"), toml).unwrap();
+        Proof { dir }
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        Command::new(bin())
+            .args(args)
+            .current_dir(&self.dir)
+            .output()
+            .unwrap()
+    }
+
+    fn code(&self, args: &[&str]) -> i32 {
+        self.run(args).status.code().unwrap()
+    }
+
+    fn path(&self, p: &str) -> PathBuf {
+        self.dir.join(p)
+    }
+}
+
+impl Drop for Proof {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn text(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+
+#[test]
+fn identical_rewrite_passes_and_gets_a_green_badge() {
+    let p = Proof::new("pass", "cat {input}", "");
+    assert_eq!(p.code(&["record"]), 0);
+    let out = p.run(&["check"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(text(&out).contains("identical"));
+    assert_eq!(p.code(&["badge", "--out", "b.svg"]), 0);
+    let svg = std::fs::read_to_string(p.path("b.svg")).unwrap();
+    assert!(svg.contains("40/40 identical"), "{svg}");
+}
+
+#[test]
+fn differing_rewrite_fails_with_json_report_and_minimal_case() {
+    let p = Proof::new(
+        "fail",
+        "cat {input}; if grep -q '!' {input}; then echo; fi",
+        "",
+    );
+    assert_eq!(p.code(&["record"]), 0);
+    assert_eq!(p.code(&["check"]), 1);
+    let out = p.run(&["check", "--json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["total"], 40);
+    assert!(v["differing"].as_u64().unwrap() > 0);
+    let m = p.run(&["minimize"]);
+    assert_eq!(m.status.code(), Some(0), "{}", text(&m));
+    assert!(
+        text(&m).contains("minimal failing input: 1 bytes"),
+        "{}",
+        text(&m)
+    );
+    assert_eq!(
+        std::fs::read(p.path(".tests-decide/min/minimal.bin")).unwrap(),
+        b"!"
+    );
+    assert_eq!(p.code(&["badge"]), 0);
+}
+
+#[test]
+fn missing_rewrite_counts_as_differing_not_as_an_error() {
+    let p = Proof::new("missing", "./does-not-exist {input}", "");
+    assert_eq!(p.code(&["record"]), 0);
+    assert_eq!(p.code(&["check"]), 1);
+}
+
+#[test]
+fn editing_the_recording_or_the_comparison_is_refused() {
+    let p = Proof::new("lock", "cat {input}", "");
+    assert_eq!(p.code(&["record"]), 0);
+    // Loosen the comparison after the fact.
+    let toml = std::fs::read_to_string(p.path("tests-decide.toml")).unwrap();
+    std::fs::write(
+        p.path("tests-decide.toml"),
+        format!("{toml}[compare]\nstdout = \"ignore\"\n"),
+    )
+    .unwrap();
+    assert_eq!(p.code(&["check"]), 2);
+    assert_eq!(p.code(&["record", "--locked"]), 2);
+    // Edit the recording itself.
+    std::fs::write(p.path("tests-decide.toml"), toml).unwrap();
+    assert_eq!(p.code(&["check"]), 0);
+    let rec = p.path(".tests-decide/recordings.jsonl");
+    let data = std::fs::read_to_string(&rec).unwrap();
+    std::fs::write(&rec, data.replacen("\"exit_code\":0", "\"exit_code\":1", 1)).unwrap();
+    assert_eq!(p.code(&["check"]), 2);
+    // Without a lock there is no check.
+    assert_eq!(p.code(&["record"]), 0);
+    std::fs::remove_file(p.path("tests-decide.lock")).unwrap();
+    assert_eq!(p.code(&["check"]), 2);
+}
+
+#[test]
+fn replace_hides_only_what_it_names() {
+    let p = Proof::new(
+        "replace",
+        "cat {input}; echo pid 9",
+        "[compare]\nreplace = [{ pattern = \"pid \\\\d+\", with = \"pid N\" }]\n",
+    );
+    // The original prints no pid line, so the rewrite's extra line must still be caught.
+    assert_eq!(p.code(&["record"]), 0);
+    assert_eq!(p.code(&["check"]), 1);
+}
+
+#[test]
+fn parallel_runs_give_the_same_report() {
+    let p = Proof::new(
+        "jobs",
+        "cat {input}; if grep -q '!' {input}; then echo; fi",
+        "",
+    );
+    assert_eq!(p.code(&["-j", "4", "record"]), 0);
+    let a = p.run(&["check", "--json"]);
+    let b = p.run(&["-j", "4", "check", "--json"]);
+    assert_eq!(a.stdout, b.stdout);
+}
+
+#[test]
+fn recordings_survive_moving_the_directory() {
+    let p = Proof::new("move", "cat {input}", "");
+    assert_eq!(p.code(&["record"]), 0);
+    let moved = std::env::temp_dir().join(format!("td-e2e-moved-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&moved);
+    copy_dir(&p.dir, &moved);
+    let code = Command::new(bin())
+        .arg("check")
+        .current_dir(&moved)
+        .status()
+        .unwrap()
+        .code();
+    let _ = std::fs::remove_dir_all(&moved);
+    assert_eq!(code, Some(0));
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let dest = to.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &dest);
+        } else {
+            std::fs::copy(e.path(), dest).unwrap();
+        }
+    }
+}
+
+#[test]
+fn mcp_check_says_done_only_when_everything_matches() {
+    use std::io::Write;
+    for (rewrite, done) in [("cat {input}", true), ("cat {input}; echo", false)] {
+        let p = Proof::new(if done { "mcp-ok" } else { "mcp-bad" }, rewrite, "");
+        assert_eq!(p.code(&["record"]), 0);
+        let mut child = Command::new(bin())
+            .arg("mcp")
+            .current_dir(&p.dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        writeln!(
+            stdin,
+            r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{}}}}"#
+        )
+        .unwrap();
+        writeln!(
+            stdin,
+            r#"{{"jsonrpc":"2.0","method":"notifications/initialized"}}"#
+        )
+        .unwrap();
+        writeln!(stdin, r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"check","arguments":{{}}}}}}"#).unwrap();
+        drop(stdin);
+        let out = child.wait_with_output().unwrap();
+        let lines: Vec<serde_json::Value> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 2, "notifications get no answer");
+        let body: serde_json::Value =
+            serde_json::from_str(lines[1]["result"]["content"][0]["text"].as_str().unwrap())
+                .unwrap();
+        assert_eq!(body["done"], done, "{body}");
+    }
+}
