@@ -129,7 +129,7 @@ output = "exact"            # the file the program writes to {output}: exact | i
 image_tolerance = 0         # output = "image" only: allowed difference per colour channel (0-255)
 ```
 
-**Programs that write a file** (an image renderer, a compressor, an exporter): put `{output}` in the command. tests-decide replaces it with a fresh path, named `output_name` (default `out.bin`, set `output_name = "out.png"` when the tool picks the format from the extension), and compares the file afterwards. With `output = "image"` both files are decoded (PNG, BMP) and compared pixel by pixel, so two PNG encoders that draw the same picture pass, and a real difference is reported at its first pixel: `333 of 333 pixels differ (largest channel delta 248.0 of 255); first at x=0, y=0: original rgba[…], rewrite rgba[…]`. See [`examples/image-diff/run.sh`](examples/image-diff/run.sh).
+**Programs that write a file** (an image renderer, a compressor, an exporter): put `{output}` in the command. tests-decide replaces it with a fresh path, named `output_name` (default `out.bin`, set `output_name = "out.png"` when the tool picks the format from the extension), and compares the file afterwards. With `output = "image"` both files are decoded (PNG, BMP) and compared pixel by pixel, so two PNG encoders that draw the same picture pass, and a real difference is reported at its first pixel: `333 of 333 pixels differ (largest channel delta 248.0 of 255); first at x=0, y=0: original rgba[…], rewrite rgba[…]`. When pixels differ, `check` also writes one PNG per failing case to `.tests-decide/diffs/` with three panels, **original | difference | rewrite** (matching pixels dimmed, differing pixels red), and prints its path. See [`examples/image-diff/run.sh`](examples/image-diff/run.sh).
 
 | Command | What it does |
 |---|---|
@@ -138,6 +138,10 @@ image_tolerance = 0         # output = "image" only: allowed difference per colo
 | `tests-decide check [--show N]` | Replay on the rewrite, print the first N differing cases, exit 1 if any differ |
 | `tests-decide badge [-o FILE]` | Write an SVG proof badge from the last `check` |
 | `tests-decide mcp` | Serve `record` and `check` as MCP tools on stdio |
+
+### Lockfile: a pass you can trust
+
+`record` also writes `tests-decide.lock` (commit it): the tests-decide version, a hash of `[original]`, `[cases]` and `[compare]` (everything that defines "identical"), and a hash of the recording. `check` refuses to run if the recording was edited or the comparison was loosened since `record`, and only `[rewrite]` may change freely. That is what stops an agent from "fixing" a failure by editing the proof instead of the code. The recording itself stays in `.tests-decide/`, so CI normally runs `record` on the original first (the action does).
 
 ### Proof badge and GitHub Action
 
@@ -176,7 +180,8 @@ Or give the agent tools instead of a shell command. `tests-decide mcp` is an MCP
 |---|---|
 | ✅ v0.1 | `init`, `record`, `check`; stdout, stderr and exit code, byte for byte; seeded generator; timeouts; CI gate |
 | ✅ v0.2 (in progress) | Output files compared (`{output}`), pixel comparison for PNG and BMP, SVG proof badge, GitHub Action, MCP server |
-| 🔜 next | Visual diff image (original, diff, rewrite); animated frames and video; lockfile with versions and hashes; crates.io and prebuilt binaries |
+| ✅ v0.2 | Visual diff image, lockfile |
+| 🔜 next | Animated frames and video; filters for non-deterministic output; crates.io and prebuilt binaries |
 | 🔜 later | `trace` mode for step-by-step state (emulators, physics, VMs); Windows |
 
 ## Limits
