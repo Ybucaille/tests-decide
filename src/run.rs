@@ -2,6 +2,7 @@ use crate::config::Program;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -133,7 +134,8 @@ pub fn run_variant(
     } else {
         None
     };
-    let mut child = Command::new("sh")
+    let mut command = Command::new("sh");
+    command
         .arg("-c")
         .arg(&cmd)
         .current_dir(cwd)
@@ -143,10 +145,12 @@ pub fn run_variant(
             Stdio::null()
         })
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0) // so a timeout kills the whole tree, not just `sh`
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    command.process_group(0); // so a timeout kills the whole tree, not just `sh`
+    let mut child = command
         .spawn()
-        .with_context(|| format!("cannot start `{cmd}`"))?;
+        .with_context(|| format!("cannot start `{cmd}` (is `sh` on the PATH?)"))?;
 
     // Feed stdin and drain pipes on threads so a chatty program cannot deadlock us.
     let stdin_thread = if p.stdin {
@@ -174,8 +178,13 @@ pub fn run_variant(
     let (exit_code, timed_out) = match child.wait_timeout(Duration::from_millis(p.timeout_ms))? {
         Some(status) => (status.code(), false),
         None => {
+            #[cfg(unix)]
             // SAFETY: plain syscall; the pgid is the child's pid because of process_group(0).
-            unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+            unsafe {
+                libc::kill(-(child.id() as i32), libc::SIGKILL)
+            };
+            #[cfg(not(unix))]
+            let _ = child.kill(); // Windows: only the shell, not what it started
             let _ = child.wait();
             (None, true)
         }

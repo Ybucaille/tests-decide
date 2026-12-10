@@ -87,3 +87,16 @@ jobs:
           sed --version | head -1 | grep -q "sed (GNU sed) 4.9"
           test "$(grep -c "identical 1000 ✓" /tmp/sd.txt)" = 6
           grep -Eq "emptymatch .*identical 318 *$" /tmp/sd.txt
+  windows:
+    # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      - name: planted bug is caught
+        shell: bash
+        run: |
+          cd examples/planted-bug
+          ../../target/release/tests-decide.exe record
+          if ../../target/release/tests-decide.exe check; then echo "planted bug was NOT caught"; exit 1; fi

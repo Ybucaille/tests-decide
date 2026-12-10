@@ -38,7 +38,7 @@
 cargo install --locked --git https://github.com/Ybucaille/tests-decide
 ```
 
-Requires Rust 1.88 or later. Linux and macOS (both run in CI); Windows support is on the [roadmap](#roadmap). Prebuilt binaries will be attached to tagged releases (none yet); a crates.io release is planned.
+Requires Rust 1.88 or later. Linux and macOS (both run in CI). Windows builds and has a smoke test in CI; it needs `sh` on the PATH (Git for Windows) because commands run through `sh -c`, and a timeout only kills the shell, not what it started. Prebuilt binaries will be attached to tagged releases (none yet); a crates.io release is planned.
 
 ## Try it in 60 seconds
 
@@ -242,7 +242,7 @@ For a step-by-step guide see [docs/agents.md](docs/agents.md).
 | ✅ v0.1 | `init`, `record`, `check`; stdout, stderr and exit code, byte for byte; seeded generator; timeouts; CI gate |
 | 🚧 v0.2 (unreleased) | `{output}`, pixel comparison for PNG, BMP and GIF with a visual diff, lockfile, `compare.replace`, JSON generator, badge, GitHub Action, MCP server, `minimize`, `-j`, `check --json` |
 | 🔜 next | Video frames; crates.io and prebuilt binaries |
-| 🔜 later | `trace` mode for step-by-step state (emulators, physics, VMs); Windows |
+| 🔜 later | `trace` mode for step-by-step state (emulators, physics, VMs); native Windows shell support |
 
 ## Limits
 
