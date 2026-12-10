@@ -182,23 +182,27 @@ Both failures come from lines with fewer fields than selected (none at all, for 
 
 ### uutils diffutils against GNU diffutils
 
-[uutils diffutils](https://github.com/uutils/diffutils) 0.6.0 (Rust) against GNU diffutils 3.10, 1,000 generated inputs per row. Each input is compared with a modified copy of itself, so every case has a difference to report: its lines reversed with one line appended for `diff`, and one byte appended or prepended for `cmp`. Timestamps in `diff` headers are blanked with `compare.replace`. Reproduce it with [`examples/diffutils/run.sh`](examples/diffutils/run.sh).
+[uutils diffutils](https://github.com/uutils/diffutils) 0.6.0 (Rust) against GNU diffutils, 1,000 generated inputs per row, run in the POSIX locale (`LC_ALL=C`, where GNU's messages are plain ASCII). Each input is compared with a modified copy of itself, so every case has a difference to report: its lines reversed with one line appended for `diff`, and one byte appended or prepended for `cmp`. Timestamps in `diff` headers are blanked with `compare.replace` (in both the ISO form and the ctime form). The table gives two references, because the answer depends on the GNU version; each script run prints the versions and the locale it used. Reproduce it with [`examples/diffutils/run.sh`](examples/diffutils/run.sh).
 
-| GNU | uutils | Identical |
-|---|---|---|
-| `diff` (normal) | `diffutils diff` | 401 / 1000 ✗ |
-| `diff -u` | `diffutils diff -u` | 605 / 1000 ✗ |
-| `diff -c` | `diffutils diff -c` | 0 / 1000 ✗ |
-| `diff -q` | `diffutils diff -q` | **1000 / 1000** ✓ |
-| `cmp` (second file one byte longer) | `diffutils cmp` | 0 / 1000 ✗ |
-| `cmp` (second file starts with another byte) | `diffutils cmp` | 990 / 1000 ✗ |
-| `cmp -l` (same) | `diffutils cmp -l` | 0 / 1000 ✗ |
+| GNU | uutils | Identical, GNU 3.10 | Identical, GNU 3.12 |
+|---|---|---|---|
+| `diff` (normal) | `diffutils diff` | 401 / 1000 ✗ | 401 / 1000 ✗ |
+| `diff -u` | `diffutils diff -u` | 605 / 1000 ✗ | 605 / 1000 ✗ |
+| `diff -c` | `diffutils diff -c` | 605 / 1000 ✗ | 605 / 1000 ✗ |
+| `diff -q` | `diffutils diff -q` | **1000 / 1000** ✓ | **1000 / 1000** ✓ |
+| `cmp` (second file one byte longer) | `diffutils cmp` | 0 / 1000 ✗ | **1000 / 1000** ✓ |
+| `cmp` (second file starts with another byte) | `diffutils cmp` | 990 / 1000 ✗ | **1000 / 1000** ✓ |
+| `cmp -l` (same) | `diffutils cmp -l` | 0 / 1000 ✗ | **1000 / 1000** ✓ |
 
-`minimize` gives a three-byte input for the `diff` modes and a one-byte input for `cmp`:
+What is left once the version and the locale are accounted for (`minimize` shrinks each to a few bytes):
 
-- **Which edit script.** For the input `\n\n;` against its reversed copy, GNU prints `0a1`, `2,3d2` and uutils prints `1,3c1,2`; both are valid scripts, but they are not the same bytes, and the unified output differs the same way. The two tools print the same script in 40 % of the cases (normal) and 61 % (unified).
-- **`diff -c` timestamps.** GNU prints a context header time as `Thu Dec 10 05:15:47 2026`; uutils prints the ISO form that `-u` uses. That alone makes every `-c` case differ.
-- **`cmp` messages.** When one file ends first, GNU prints `cmp: EOF on other after byte 100, in line 1` and uutils quotes the name: `cmp: EOF on 'other' after byte 100, in line 1`. That is the only difference in the `cmp` rows: the "differ at byte 1" messages and the `-l` listings agree, and `-l` always ends with such a message because the files have different lengths.
+- **A redundant range in normal diffs.** When a hunk adds one line, GNU 3.12 prints `0a1` and uutils prints `0a1,1`.
+- **Which edit script.** On some inputs both tools print a valid but different script (different hunks), in every output format; `-u` and `-c` agree on the same 605 cases.
+
+Two things that look like differences but are not uutils bugs:
+
+- **`cmp` messages depend on the GNU version.** GNU 3.10 prints `cmp: EOF on other after byte 100, in line 1`, with the file name unquoted; GNU 3.12 quotes it with plain quotes in the POSIX locale (`'other'`, as uutils does) and with Unicode quotes (`‘other’`) in a UTF-8 locale. Against 3.10, uutils differs on every message.
+- **`diff -c` dates depend on the locale.** In the POSIX locale GNU prints the header time as `Thu Dec 10 05:15:47 2026`, in a UTF-8 locale as the ISO form `-u` uses, and uutils always prints the ISO form. The comparison above blanks both forms, so it measures the rest; with the dates left in, every `-c` case differs in the POSIX locale.
 
 ### fd against find
 

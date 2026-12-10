@@ -2,11 +2,12 @@
 # uutils diffutils (Rust) against GNU diffutils, on 1000 generated inputs per command.
 # Each case is compared with a changed copy of itself (a line appended after reversing its lines, a
 # byte appended, or a byte prepended), so every case has a difference to report. Timestamps in
-# diff headers are blanked. SHOW=1 prints the first failing case of each row instead of the counts. The scripts use the fixed file name `other`: run with -j 1 (the default).
+# diff headers are blanked, both the ISO form and the ctime form that GNU uses for `diff -c` in the POSIX locale. SHOW=1 prints the first failing case of each row instead of the counts. The scripts use the fixed file name `other`: run with -j 1 (the default).
 # Needs: tests-decide, `diffutils` (cargo install diffutils --locked --version 0.6.0), GNU diff and cmp.
 set -eu
-# The locale changes GNU's output (diff -c dates, quoting in messages): LOCALE=C to try the POSIX one.
-export LC_ALL=${LOCALE:-C.UTF-8}
+# The locale changes GNU's output (diff -c dates, the quotes in messages): the default is the POSIX
+# locale, where messages are plain ASCII; try LOCALE=C.UTF-8 to see the difference.
+export LC_ALL=${LOCALE:-C}
 TD=${TD:-tests-decide}
 case $TD in */*) TD=$(cd "$(dirname "$TD")" && pwd)/$(basename "$TD") ;; esac
 UU=${UU:-diffutils}
@@ -30,7 +31,7 @@ run = "sh rew.sh {input}"
 [cases]
 generate = { kind = "$2", count = 1000, max_size = "4KiB", seed = 1 }
 [compare]
-replace = [{ pattern = "\\\\d{4}-\\\\d\\\\d-\\\\d\\\\d \\\\d\\\\d:\\\\d\\\\d:\\\\d\\\\d(\\\\.\\\\d+)? [+-]\\\\d{4}", with = "TIMESTAMP" }]
+replace = [{ pattern = "\\\\d{4}-\\\\d\\\\d-\\\\d\\\\d \\\\d\\\\d:\\\\d\\\\d:\\\\d\\\\d(\\\\.\\\\d+)? [+-]\\\\d{4}", with = "TIMESTAMP" }, { pattern = "[A-Z][a-z]{2} [A-Z][a-z]{2} [ 0-9]\\\\d \\\\d\\\\d:\\\\d\\\\d:\\\\d\\\\d \\\\d{4}", with = "TIMESTAMP" }]
 TOML
   (cd "$d" && $TD record >/dev/null && printf '%-10s %-6s %-12s ' "$1" "$2" "$4" && if [ -n "${SHOW:-}" ]; then $TD check --show "$SHOW" | grep -v '^$' | head -30; else $TD check --show 0 | grep -E 'identical' | tr -s ' ' | tr -d '\n'; echo; fi)
 }
