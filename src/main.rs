@@ -7,6 +7,7 @@ mod lock;
 mod mcp;
 mod run;
 mod store;
+mod video;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};

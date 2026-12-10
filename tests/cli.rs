@@ -463,3 +463,63 @@ fn mcp_record_minimize_and_protocol_errors() {
     );
     assert_eq!(lines[4]["result"]["isError"], true, "{}", lines[4]);
 }
+
+fn have_ffmpeg() -> bool {
+    ["ffmpeg", "ffprobe"].iter().all(|t| {
+        Command::new(t)
+            .arg("-version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+    })
+}
+
+#[test]
+fn videos_are_compared_frame_by_frame() {
+    if !have_ffmpeg() {
+        eprintln!("ffmpeg not installed: skipping");
+        return;
+    }
+    let p = Proof::new("video", "x", "");
+    let gen_ = |extra: &str, codec: &str, name: &str| {
+        format!(
+            "ffmpeg -y -v error -nostdin -f lavfi -i testsrc=size=64x48:rate=10:duration=1 {extra} {codec} {{output}} #{name}"
+        )
+    };
+    let toml = |rewrite: String| {
+        format!(
+            "[original]\nrun = \"{}\"\noutput_name = \"out.mkv\"\n[rewrite]\nrun = \"{}\"\noutput_name = \"out.nut\"\n[cases]\ngenerate = {{ kind = \"lines\", count = 2, max_size = 5, seed = 1 }}\n[compare]\noutput = \"video\"\n",
+            gen_("", "-pix_fmt yuv444p -c:v ffv1", "o"),
+            rewrite
+        )
+    };
+    // Same frames in another codec and container: a pass.
+    std::fs::write(
+        p.path("tests-decide.toml"),
+        toml(gen_("", "-pix_fmt yuv444p -c:v ffv1 -level 1", "r")),
+    )
+    .unwrap();
+    assert_eq!(p.code(&["record"]), 0);
+    let out = p.run(&["check"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    // A different picture in one frame, then a different length: both are named.
+    std::fs::write(
+        p.path("tests-decide.toml"),
+        toml(gen_(
+            "-vf drawbox=x=0:y=0:w=8:h=8:color=red:t=fill",
+            "-pix_fmt yuv444p -c:v ffv1 -level 1",
+            "r",
+        )),
+    )
+    .unwrap();
+    let out = p.run(&["check", "--show", "1"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(text(&out).contains("frame 0"), "{}", text(&out));
+    std::fs::write(
+        p.path("tests-decide.toml"),
+        toml(gen_("-t 0.5", "-pix_fmt yuv444p -c:v ffv1 -level 1", "r")),
+    )
+    .unwrap();
+    let out = p.run(&["check", "--show", "1"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(text(&out).contains("frame count differs"), "{}", text(&out));
+}

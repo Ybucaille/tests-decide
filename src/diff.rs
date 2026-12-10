@@ -108,6 +108,7 @@ fn compare_output(c: &Compare, expected: &Outcome, got: &Outcome) -> Option<Stri
         (Some(a), Some(b)) => match c.output {
             // Same pixels in different encodings is a pass: that is the point of this mode.
             OutputMode::Image => image_diff(a, b, c.image_tolerance),
+            OutputMode::Video => crate::video::diff(a, b, c.image_tolerance),
             _ => Some(bytes_detail(a, b)),
         },
     }

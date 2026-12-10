@@ -161,6 +161,13 @@ pub fn describe(cfg: &Config) -> String {
     if has_output {
         match c.output {
             OutputMode::Exact => v.push("output file".into()),
+            OutputMode::Video if c.image_tolerance == 0 => {
+                v.push("output video (every frame, pixel by pixel)".into())
+            }
+            OutputMode::Video => v.push(format!(
+                "output video (every frame, tolerance {} per channel)",
+                c.image_tolerance
+            )),
             OutputMode::Image if c.image_tolerance == 0 => v.push("output image (pixels)".into()),
             OutputMode::Image => v.push(format!(
                 "output image (pixels, tolerance {} per channel)",
@@ -171,7 +178,7 @@ pub fn describe(cfg: &Config) -> String {
     }
     if v.is_empty() {
         "nothing (every comparison is set to ignore)".into()
-    } else if c.output == OutputMode::Image && has_output {
+    } else if matches!(c.output, OutputMode::Image | OutputMode::Video) && has_output {
         v.join(", ")
     } else {
         format!("{}, byte for byte", v.join(", "))

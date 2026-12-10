@@ -242,6 +242,8 @@ pub enum OutputMode {
     Exact,
     /// Decode both as images (PNG, BMP, GIF) and compare pixels; reports the first differing pixel.
     Image,
+    /// Decode both as videos with ffmpeg and compare frame by frame (needs ffmpeg and ffprobe).
+    Video,
     Ignore,
 }
 
@@ -298,15 +300,20 @@ impl Config {
         }
         cfg.raw = text;
         cfg.lock_path = path.with_extension("lock");
-        if cfg.compare.output == OutputMode::Image
+        if matches!(cfg.compare.output, OutputMode::Image | OutputMode::Video)
             && !(cfg.original.run.contains("{output}") && cfg.rewrite.run.contains("{output}"))
         {
             bail!(
-                "compare.output = \"image\" needs `{{output}}` in both [original].run and [rewrite].run"
+                "compare.output = \"image\" or \"video\" needs `{{output}}` in both [original].run and [rewrite].run"
             );
         }
-        if cfg.compare.image_tolerance > 0 && cfg.compare.output != OutputMode::Image {
-            bail!("compare.image_tolerance only applies with output = \"image\"");
+        if cfg.compare.image_tolerance > 0
+            && !matches!(cfg.compare.output, OutputMode::Image | OutputMode::Video)
+        {
+            bail!("compare.image_tolerance only applies with output = \"image\" or \"video\"");
+        }
+        if cfg.compare.output == OutputMode::Video && !crate::video::available() {
+            bail!("compare.output = \"video\" needs ffmpeg and ffprobe on the PATH");
         }
         if cfg.cases.inputs.is_none() && cfg.cases.generate.is_none() {
             bail!("[cases] needs `inputs` and/or `generate`, otherwise there is nothing to prove");
