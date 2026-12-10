@@ -236,6 +236,23 @@ jobs:
           grep -Eq "^cmp-eof .*identical 0 *$" /tmp/dif.txt
           grep -Eq "^cmp-byte .*identical 990 *$" /tmp/dif.txt
           grep -Eq "cmp-list .*identical 0 *$" /tmp/dif.txt
+  diffutils-newer:
+    # The same comparison against the GNU diffutils of a newer Ubuntu: differences that disappear
+    # here come from the version of the reference, not from uutils. Informational: no pins.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/diffutils
+          key: diffutils-0.6.0
+      - run: command -v diffutils || cargo install diffutils --locked --version 0.6.0
+      - run: cargo build --release
+      - run: |
+          diff --version | head -1
+          type diff cmp
+          PATH=$PWD/target/release:$PATH sh examples/diffutils/run.sh
   fd-vs-find:
     runs-on: ubuntu-24.04
     steps:

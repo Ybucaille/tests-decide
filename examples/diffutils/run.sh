@@ -10,6 +10,8 @@ TD=${TD:-tests-decide}
 case $TD in */*) TD=$(cd "$(dirname "$TD")" && pwd)/$(basename "$TD") ;; esac
 UU=${UU:-diffutils}
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+# Differences can come from the version or the locale of the reference, so say which it was.
+echo "# reference: $(diff --version | head -1); candidate: uutils diffutils (its binary has no --version; see README for the pinned version); locale: LC_ALL=$LC_ALL"
 check() { # name, input kind, command that writes the second file to `other`, tool and flags
   d="$work/$1"; mkdir -p "$d"
   case $3 in

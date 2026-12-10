@@ -7,6 +7,8 @@ export LC_ALL=C
 TD=${TD:-tests-decide}
 case $TD in */*) TD=$(cd "$(dirname "$TD")" && pwd)/$(basename "$TD") ;; esac
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+# Differences can come from the version or the locale of the reference, so say which it was.
+echo "# reference: $(cat --version | head -1); candidate: $(bat --version); locale: LC_ALL=$LC_ALL"
 check() { # name, kind, cat flags, bat flags
   d="$work/$1"; mkdir -p "$d"
   cat > "$d/tests-decide.toml" <<TOML

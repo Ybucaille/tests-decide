@@ -4,7 +4,10 @@
 # Needs: tests-decide, rg (ripgrep), GNU grep.
 set -eu
 TD=${TD:-tests-decide}
+case $TD in */*) TD=$(cd "$(dirname "$TD")" && pwd)/$(basename "$TD") ;; esac
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+# Differences can come from the version or the locale of the reference, so say which it was.
+echo "# reference: $(grep --version | head -1); candidate: $(rg --version | head -1); locale: grep runs with LC_ALL=C"
 check() { # name, grep flags, rg flags, pattern (single-quote them all)
   d="$work/$1"; mkdir -p "$d"
   printf '%s' "$4" > "$d/pattern"

@@ -8,8 +8,11 @@ set -eu
 # Counts and sort orders depend on the locale: fix it, so the numbers are the same everywhere.
 export LC_ALL=C
 TD=${TD:-tests-decide}
+case $TD in */*) TD=$(cd "$(dirname "$TD")" && pwd)/$(basename "$TD") ;; esac
 UU=${UU:-coreutils}
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+# Differences can come from the version or the locale of the reference, so say which it was.
+echo "# reference: $(sort --version | head -1); candidate: $($UU sort --version | head -1); locale: LC_ALL=$LC_ALL"
 check() { # name kind stdin gnu-command (uutils = same command prefixed with $UU)
   case "$4" in *@UU@*) ;; *) set -- "$1" "$2" "$3" "@UU@ $4" ;; esac
   orig="${4%%@UU@ *}${4#*@UU@ }"; rew="${4%%@UU@ *}$UU ${4#*@UU@ }"

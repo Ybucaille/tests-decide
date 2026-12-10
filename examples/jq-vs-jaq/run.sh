@@ -4,7 +4,10 @@
 # Needs: tests-decide, jq, and jaq on PATH (cargo install jaq --locked).
 set -eu
 TD=${TD:-tests-decide}
+case $TD in */*) TD=$(cd "$(dirname "$TD")" && pwd)/$(basename "$TD") ;; esac
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+# Differences can come from the version or the locale of the reference, so say which it was.
+echo "# reference: $(jq --version); candidate: jaq $(jaq --version | cut -d' ' -f2); locale: LC_ALL=${LC_ALL:-unset}"
 check() { # name filter...
   d="$work/$1"; mkdir -p "$d"; name=$1; shift
   cat > "$d/tests-decide.toml" <<TOML

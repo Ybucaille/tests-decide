@@ -7,6 +7,8 @@ export LC_ALL=C
 TD=${TD:-tests-decide}
 case $TD in */*) TD=$(cd "$(dirname "$TD")" && pwd)/$(basename "$TD") ;; esac
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+# Differences can come from the version or the locale of the reference, so say which it was.
+echo "# reference: $(awk -W version 2>&1 | head -1); candidate: $(choose --version); locale: LC_ALL=$LC_ALL"
 check() { # name, awk program, choose arguments
   d="$work/$1"; mkdir -p "$d"
   printf '%s' "$2" > "$d/prog.awk"

@@ -5,7 +5,10 @@
 # Needs: tests-decide, sd, GNU sed.
 set -eu
 TD=${TD:-tests-decide}
+case $TD in */*) TD=$(cd "$(dirname "$TD")" && pwd)/$(basename "$TD") ;; esac
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+# Differences can come from the version or the locale of the reference, so say which it was.
+echo "# reference: $(sed --version | head -1); candidate: $(sd --version); locale: sed runs with LC_ALL=C"
 check() { # name, sed expression, sd pattern, sd replacement (single-quote them all)
   d="$work/$1"; mkdir -p "$d"
   printf '%s' "$2" > "$d/sed.expr"; printf '%s' "$3" > "$d/sd.find"; printf '%s' "$4" > "$d/sd.repl"

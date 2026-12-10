@@ -18,6 +18,8 @@ head -n 40 "$1" | tr -c 'A-Za-z0-9_.\n' '-' | sed 's/^\.*//; s/_/\//g; s/^\/*//;
   touch -- "tree/$p" 2>/dev/null || true
 done
 SH
+# Differences can come from the version or the locale of the reference, so say which it was.
+echo "# reference: $(find --version | head -1); candidate: $(fd --version); locale: LC_ALL=$LC_ALL"
 check() { # name, find expression, fd arguments
   d="$work/$1"; mkdir -p "$d"; cp "$work/mk.sh" "$d/"
   printf '%s\n' 'sh mk.sh "$1"' "cd tree && find . $2 | sed 's|^\./||' | sort" > "$d/orig.sh"
