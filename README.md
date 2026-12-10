@@ -22,7 +22,7 @@
   <img src="docs/assets/hero.svg" width="880" alt="tests-decide check on GNU wc 9.4 vs uutils wc: 1000 cases, 316 identical, 684 differing; the first difference is a single 0xc1 byte that GNU wc 9.4 fails to count as a word, a GNU bug fixed in 9.5">
 </p>
 
-**Contents:** [Why](#why) · [Install](#install) · [Try it in 60 seconds](#try-it-in-60-seconds) · [Results](#results) · [How it works](#how-it-works) · [Configuration](#configuration) · [Use it with an agent](#use-it-with-an-agent) · [Roadmap](#roadmap) · [Limits](#limits) · [Sponsors](#sponsors) · [License](#license)
+**Contents:** [Why](#why) · [Install](#install) · [Try it in 60 seconds](#try-it-in-60-seconds) · [Results](#results) · [How it works](#how-it-works) · [Configuration](#configuration) · [Use it with an agent](#use-it-with-an-agent) · [Performance](#performance) · [Roadmap](#roadmap) · [Limits](#limits) · [Sponsors](#sponsors) · [License](#license)
 
 ## Why
 
@@ -269,6 +269,18 @@ Or give the agent tools instead of a shell command. `tests-decide mcp` is an MCP
 `record` runs the original on every case. `minimize` shrinks the first failing case to a minimal counterexample. `check` replays the rewrite and returns `done: true` only when every case is identical; otherwise it returns the first differing cases with the first differing byte and tells the agent to fix the rewrite, not the recording. Claude Code: `claude mcp add tests-decide -- tests-decide mcp`.
 
 For a step-by-step guide see [docs/agents.md](docs/agents.md).
+
+## Performance
+
+10,000 generated cases (random bytes up to 8 KiB) through `sha256sum` on both sides, on a 4-vCPU Intel Xeon at 2.3 GHz, release build. Reproduce it with [`examples/bench/run.sh`](examples/bench/run.sh).
+
+| | `record` | `check` |
+|---|---|---|
+| `-j 1` | 25.5 s | 23.7 s |
+| `-j 4` | 8.9 s | 7.6 s |
+| `-j 16` | 9.0 s | 7.4 s |
+
+That is about 2.5 ms per case sequentially, almost all of it starting `sh` and the program, and it scales with the number of cores. Peak memory stayed around 60 MiB (outputs are compared as each case finishes), and the cases plus the recording took 58 MB on disk. A bare shell loop running `sha256sum` once per file took 15.4 s (1.5 ms per case) on the same machine: the extra millisecond per case is the `sh -c` wrapper plus reading, hashing, comparing and storing the outcome.
 
 ## Roadmap
 
