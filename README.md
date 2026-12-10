@@ -166,6 +166,20 @@ The only difference is `-c` on input with no match: grep prints `0`, ripgrep pri
 
 `--plain` is a byte-exact `cat`, including on binary data. The two flags that format output differ by design, and `minimize` names how: for the single byte `0xC1`, `cat -A` prints `M-A` and bat prints `\xC1`; for the input `t` with no final newline, `cat -n` prints `     1<TAB>t` and bat prints `   1 t` plus a newline it adds.
 
+### choose against awk
+
+[choose](https://github.com/theryangeary/choose) 1.3.7 (Rust) against GNU awk 5.2.1, 1,000 generated text files per field selection, both reading the case on stdin. choose is not an awk clone: this shows where selecting fields gives the same bytes. Reproduce it with [`examples/choose-vs-awk/run.sh`](examples/choose-vs-awk/run.sh).
+
+| awk | choose | Identical |
+|---|---|---|
+| `{print $1}` | `0` | **1000 / 1000** ✓ |
+| `{print $2}` | `1` | **1000 / 1000** ✓ |
+| `{print $2, $4}` | `1 3` | **1000 / 1000** ✓ |
+| `{print $NF}` | `-1` | 453 / 1000 ✗ |
+| fields 2 to 4, space-separated | `1:3` | 22 / 1000 ✗ |
+
+Both failures come from lines that are shorter than expected, and `minimize` shrinks them to one byte: on an input holding a single tab, `awk '{print $NF}'` prints the line itself (there are no fields, so `$NF` is `$0`) and `choose -1` prints an empty line; and when a range runs past the last field, awk still prints a separator for each missing field while choose prints only what exists.
+
 ### jq against jaq
 
 [jq](https://github.com/jqlang/jq) 1.7.1 (C, Ubuntu 24.04 package) against [jaq](https://github.com/01mf02/jaq) 3.2.0 (Rust), 1,000 generated JSON cases per filter: 999 documents plus the empty file (`kind = "json"`, seed 1, up to about 4 KiB, nested containers, escapes, unicode, numbers from `1e-20` to `1e319`; no whitespace, nesting depth around 6). Reproduce it with [`examples/jq-vs-jaq/run.sh`](examples/jq-vs-jaq/run.sh).

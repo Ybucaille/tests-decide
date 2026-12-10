@@ -203,8 +203,11 @@ jobs:
       - name: README numbers for choose against awk
         run: |
           PATH=$PWD/target/release:$PATH sh examples/choose-vs-awk/run.sh | tee /tmp/choose.txt
-          awk -W version 2>&1 | head -1
-          choose --version
+          awk -W version 2>&1 | head -1 | grep -q "GNU Awk 5.2.1"
+          choose --version | grep -q "1.3.7"
+          test "$(grep -c "identical 1000 ✓" /tmp/choose.txt)" = 3
+          grep -Eq "last .*identical 453 *$" /tmp/choose.txt
+          grep -Eq "range .*identical 22 *$" /tmp/choose.txt
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest

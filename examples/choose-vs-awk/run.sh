@@ -1,5 +1,5 @@
 #!/bin/sh
-# choose (a Rust "human-friendly cut and awk") against awk (mawk or gawk, whichever is `awk`) for field selection,
+# choose (a Rust "human-friendly cut and awk") against awk (GNU awk 5.2.1 in CI) for field selection,
 # on 1000 generated text files per expression. Both read the case on stdin.
 # choose is not meant to be an awk clone: this shows where they agree. Needs: tests-decide, choose, awk.
 set -eu
