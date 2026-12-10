@@ -44,6 +44,30 @@ pub struct Program {
     /// to both programs.
     #[serde(default = "default_max_output")]
     pub max_output_bytes: Size,
+    /// Which shell runs `run`: "sh" (default, `sh -c`), "cmd" (`cmd /C`) or "powershell". The
+    /// last two are for Windows programs; `{input}` and `{output}` are quoted for that shell.
+    #[serde(default)]
+    pub shell: Shell,
+}
+
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Shell {
+    #[default]
+    Sh,
+    Cmd,
+    Powershell,
+}
+
+impl Shell {
+    pub fn quote(self, s: &str) -> String {
+        match self {
+            Shell::Sh => format!("'{}'", s.replace('\'', r"'\''")),
+            // Windows paths cannot contain a double quote.
+            Shell::Cmd => format!("\"{s}\""),
+            Shell::Powershell => format!("'{}'", s.replace('\'', "''")),
+        }
+    }
 }
 
 fn default_max_output() -> Size {

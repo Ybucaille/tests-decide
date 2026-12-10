@@ -106,3 +106,16 @@ jobs:
           cd examples/planted-bug
           ../../target/release/tests-decide.exe record
           if ../../target/release/tests-decide.exe check; then echo "planted bug was NOT caught"; exit 1; fi
+      - name: native cmd and powershell shells
+        shell: bash
+        run: |
+          mkdir /tmp/win && cd /tmp/win
+          td=$GITHUB_WORKSPACE/target/release/tests-decide.exe
+          for sh in cmd powershell; do
+            if [ $sh = cmd ]; then orig='type {input}'; same='type {input}'; bad='type {input} & echo x'
+            else orig='Get-Content -Raw {input}'; same='Get-Content -Raw {input}'; bad='Get-Content -Raw {input}; echo x'; fi
+            cfg() { printf '[original]\nrun = "%s"\nshell = "%s"\n[rewrite]\nrun = "%s"\nshell = "%s"\n[cases]\ngenerate = { kind = "lines", count = 5, max_size = 50, seed = 1 }\n' "$orig" $sh "$1" $sh > tests-decide.toml; }
+            cfg "$same"; $td record; $td check
+            cfg "$bad"; if $td check; then echo "$sh: a different rewrite was NOT caught"; exit 1; fi
+            rm -rf .tests-decide tests-decide.lock
+          done

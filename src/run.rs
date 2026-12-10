@@ -93,13 +93,45 @@ impl Drop for TmpDir {
 }
 
 /// Quote for POSIX sh.
+#[cfg(test)]
 pub fn sh_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', r"'\''"))
+    crate::config::Shell::Sh.quote(s)
 }
 
 #[cfg(test)]
 pub fn run(p: &Program, input: &Path, cwd: &Path) -> Result<Outcome> {
     run_variant(p, input, None, cwd)
+}
+
+fn shell_command(shell: crate::config::Shell, cmd: &str) -> Command {
+    use crate::config::Shell;
+    match shell {
+        Shell::Sh => {
+            let mut c = Command::new("sh");
+            c.arg("-c").arg(cmd);
+            c
+        }
+        Shell::Powershell => {
+            let mut c = Command::new("powershell");
+            c.args(["-NoProfile", "-NonInteractive", "-Command", cmd]);
+            c
+        }
+        Shell::Cmd => {
+            let mut c = Command::new("cmd");
+            // cmd does its own quote parsing: Rust's backslash escaping would break it.
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                c.arg("/D")
+                    .arg("/S")
+                    .raw_arg("/C")
+                    .raw_arg(format!("\"{cmd}\""));
+            }
+            #[cfg(not(windows))]
+            c.args(["/C", cmd]);
+            c
+        }
+    }
 }
 
 pub fn run_variant(
@@ -113,7 +145,7 @@ pub fn run_variant(
     let mut cmd = p
         .run
         .replace("{variant}", variant.unwrap_or(""))
-        .replace("{input}", &sh_quote(&input.to_string_lossy()));
+        .replace("{input}", &p.shell.quote(&input.to_string_lossy()));
     // One fixed, emptied directory per run: the path is the same on record and check, so a
     // program that prints it still compares equal. Programs that use {output} are always run one at a time by `run_all`.
     let out_dir = if cmd.contains("{output}") {
@@ -122,7 +154,7 @@ pub fn run_variant(
         std::fs::create_dir_all(&d)?;
         cmd = cmd.replace(
             "{output}",
-            &sh_quote(&d.join(&p.output_name).to_string_lossy()),
+            &p.shell.quote(&d.join(&p.output_name).to_string_lossy()),
         );
         Some(TmpDir(d))
     } else {
@@ -137,10 +169,8 @@ pub fn run_variant(
     } else {
         None
     };
-    let mut command = Command::new("sh");
+    let mut command = shell_command(p.shell, &cmd);
     command
-        .arg("-c")
-        .arg(&cmd)
         .current_dir(cwd)
         .stdin(if p.stdin {
             Stdio::piped()
@@ -151,9 +181,12 @@ pub fn run_variant(
         .stderr(Stdio::piped());
     #[cfg(unix)]
     command.process_group(0); // so a timeout kills the whole tree, not just `sh`
-    let mut child = command
-        .spawn()
-        .with_context(|| format!("cannot start `{cmd}` (is `sh` on the PATH?)"))?;
+    let mut child = command.spawn().with_context(|| {
+        format!(
+            "cannot start `{cmd}` (is the shell `{:?}` on the PATH?)",
+            p.shell
+        )
+    })?;
 
     // Feed stdin and drain pipes on threads so a chatty program cannot deadlock us.
     let stdin_thread = if p.stdin {
@@ -305,6 +338,11 @@ mod tests {
     fn quoting() {
         assert_eq!(sh_quote("a b"), "'a b'");
         assert_eq!(sh_quote("it's"), r"'it'\''s'");
+        assert_eq!(
+            crate::config::Shell::Cmd.quote(r"C:\a b\c"),
+            r#""C:\a b\c""#
+        );
+        assert_eq!(crate::config::Shell::Powershell.quote("it's"), "'it''s'");
     }
 
     fn prog(run: &str, stdin: bool, timeout_ms: u64) -> Program {
@@ -314,6 +352,7 @@ mod tests {
             timeout_ms,
             output_name: "out.bin".into(),
             max_output_bytes: crate::config::Size(1 << 20),
+            shell: Default::default(),
         }
     }
 
