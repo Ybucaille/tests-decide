@@ -208,6 +208,8 @@ The lock is a hash, not a signature: someone who rewrites config, recording and 
 
 ### Proof badge and GitHub Action
 
+In GitHub Actions, `check` also appends a verdict to the job summary (`$GITHUB_STEP_SUMMARY`): identical or not, and the first failing cases in collapsed blocks.
+
 `tests-decide badge` turns the last `check` into a flat SVG (`1000/1000 identical` in green, `15/1000 differ` in red). It is generated locally from the report in `.tests-decide/report.json`: no service, nothing to host. Commit it, or let CI publish it:
 
 ```yaml

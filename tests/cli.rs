@@ -392,3 +392,19 @@ fn jsonl_compares_values_with_a_tolerance() {
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert!(text(&out).contains("$.a[1]"), "{}", text(&out));
 }
+
+#[test]
+fn github_step_summary_is_written_when_asked() {
+    let p = Proof::new("summary", "cat {input}", "");
+    assert_eq!(p.code(&["record"]), 0);
+    let file = p.path("summary.md");
+    let out = Command::new(bin())
+        .arg("check")
+        .env("GITHUB_STEP_SUMMARY", &file)
+        .current_dir(&p.dir)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let md = std::fs::read_to_string(&file).unwrap();
+    assert!(md.contains("tests-decide: ✅ identical"), "{md}");
+}

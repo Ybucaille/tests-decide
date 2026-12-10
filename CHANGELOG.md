@@ -10,6 +10,7 @@
 - `[cases].variants`: run every case once per option set (`{variant}`), locked per case.
 - `max_output_bytes`: a runaway program is stopped and recorded as "output limit exceeded".
 - `stdout = "jsonl"` and `json_tolerance`: compare JSON-lines traces by value, floats within a tolerance.
+- `check` appends a Markdown verdict to `$GITHUB_STEP_SUMMARY` when GitHub Actions provides it (first 5 failing cases, collapsed).
 - `minimize --min-bytes`, line and column of the first difference, `-j`.
 - Builds on Windows (needs `sh`), smoke-tested in CI together with Linux and macOS.
 - Case paths are stored relative to the config directory, so a recording can be moved.

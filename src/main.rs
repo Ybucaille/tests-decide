@@ -246,6 +246,17 @@ pub fn record(
 fn check_cmd(cfg: &Config, root: &Path, show: usize, json: bool) -> Result<ExitCode> {
     let r = check::run_check(cfg, root, |i, n| progress("checking", i, n))?;
     end_progress();
+    if let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY") {
+        // Best effort: a summary that cannot be written must not change the verdict.
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(path)
+        {
+            let _ = f.write_all(step_summary(&r, show).as_bytes());
+        }
+    }
     if json {
         println!("{}", serde_json::to_string_pretty(&r)?);
         return Ok(if r.passed() {
@@ -284,6 +295,30 @@ fn check_cmd(cfg: &Config, root: &Path, show: usize, json: bool) -> Result<ExitC
     } else {
         ExitCode::from(1)
     })
+}
+
+/// Markdown for the GitHub Actions job summary.
+fn step_summary(r: &check::Report, show: usize) -> String {
+    let mut m = format!(
+        "### tests-decide: {}\n\n{} of {} recorded cases identical ({}).\n",
+        if r.passed() {
+            "✅ identical"
+        } else {
+            "❌ differs"
+        },
+        r.identical,
+        r.total,
+        r.compared
+    );
+    for f in r.failures.iter().take(show.min(5)) {
+        // Program output is untrusted text: keep it inside a fence it cannot close.
+        let body = f.diffs.join("\n").replace("```", "`\u{200b}``");
+        let case = f.case.replace(['<', '>', '&'], "?");
+        m.push_str(&format!(
+            "\n<details><summary>{case}</summary>\n\n```\n{body}\n```\n</details>\n"
+        ));
+    }
+    m
 }
 
 fn progress(what: &str, i: usize, n: usize) {
