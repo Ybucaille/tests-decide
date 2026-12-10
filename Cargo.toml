@@ -23,3 +23,9 @@ serde_json = { version = "1.0.157", features = ["arbitrary_precision"] }
 sha2 = "0.11.3"
 toml = "1.2.3"
 wait-timeout = "0.2.1"
+
+# `cargo binstall tests-decide` downloads the prebuilt binary from the GitHub release.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/tests-decide-v{ version }-{ target }.tar.gz"
+bin-dir = "tests-decide-v{ version }-{ target }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"

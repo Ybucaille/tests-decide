@@ -13,6 +13,7 @@
 - `check` appends a Markdown verdict to `$GITHUB_STEP_SUMMARY` when GitHub Actions provides it (first 5 failing cases, collapsed).
 - `record` runs the original a second time on up to 25 cases and warns when it does not repeat itself (timestamps, PIDs, randomness), (`--no-rerun` skips it) before a proof can fail for reasons no rewrite could fix.
 - Performance: 10,000 cases record in 9 s and check in 8 s with `-j 4` (README, `examples/bench`).
+- `install.sh` and `cargo binstall` metadata for the prebuilt release binaries.
 - `shell = "cmd"` or `"powershell"` on a program: run Windows commands natively, with `{input}` quoted for that shell (default stays `sh -c`).
 - `minimize --min-bytes`, line and column of the first difference, `-j`.
 - Builds on Windows (needs `sh`), smoke-tested in CI together with Linux and macOS.

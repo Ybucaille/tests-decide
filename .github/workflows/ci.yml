@@ -10,6 +10,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - run: sh -n install.sh && cargo metadata --no-deps --format-version 1 >/dev/null
       - name: dogfood (a planted bug must be caught)
         run: |
           cargo build --release
