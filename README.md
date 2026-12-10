@@ -242,8 +242,8 @@ In GitHub Actions, `check` also appends a verdict to the job summary (`$GITHUB_S
 | Input | Default | Meaning |
 |---|---|---|
 | `working-directory` | `.` | Directory that contains the configuration |
-| `config` | `tests-decide.toml` | Configuration file name inside it |
-| `record` | `true` | Run `record --locked` first; set `false` to check an existing recording (the original need not be installed) |
+| `config` | `tests-decide.toml` | Path of the configuration, relative to `working-directory` (so is `badge`) |
+| `record` | `true` | Run `record --locked` first; `true` or `false` exactly. With `false` the recording must already be in the working tree (an earlier step, a cache or an artifact: `.tests-decide/` is not committed) and the original need not be installed |
 | `jobs` | `1` | Cases run in parallel (`-j`) |
 | `show` | `5` | Failing cases printed in full (the job summary keeps the first five) |
 | `badge` | `tests-decide-badge.svg` | SVG proof badge to write; empty to skip |

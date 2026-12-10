@@ -11,7 +11,7 @@ inputs:
     description: Path of the SVG badge to write (empty to skip)
     default: "tests-decide-badge.svg"
   config:
-    description: Name of the configuration file inside working-directory
+    description: Path of the configuration file, relative to working-directory
     default: "tests-decide.toml"
   jobs:
     description: How many cases to run in parallel (-j)
@@ -39,7 +39,11 @@ runs:
         BADGE: ${{ inputs.badge }}
       run: |
         td() { tests-decide -c "$CONFIG" -j "$JOBS" "$@"; }
-        if [ "$RECORD" = "true" ]; then td record --locked; fi
+        case "$RECORD" in
+          true) td record --locked ;;
+          false) ;;
+          *) echo "record must be true or false, got: $RECORD" >&2; exit 2 ;;
+        esac
         status=0
         td check --show "$SHOW" || status=$?
         if [ -n "$BADGE" ] && [ "$status" -le 1 ]; then td badge --out "$BADGE"; fi

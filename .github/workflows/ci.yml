@@ -141,7 +141,10 @@ jobs:
         continue-on-error: true
         with:
           working-directory: examples/planted-bug
-      - run: test "${{ steps.bad.outcome }}" = failure
+          badge: /tmp/bad.svg
+      - run: |
+          test "${{ steps.bad.outcome }}" = failure
+          grep -q "differ" /tmp/bad.svg
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest
