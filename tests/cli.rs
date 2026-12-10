@@ -581,6 +581,7 @@ fn audio_is_compared_sample_by_sample() {
         "",
     ));
     let out = p.run(&["check", "--show", "1"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert!(text(&out).contains("length differs"), "{}", text(&out));
     write(toml(
         gen_(
@@ -590,6 +591,7 @@ fn audio_is_compared_sample_by_sample() {
         "",
     ));
     let out = p.run(&["check", "--show", "1"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert!(text(&out).contains("format differs"), "{}", text(&out));
     // Slightly quieter: caught exactly, forgiven by a tolerance.
     let quiet = format!("{} -af volume=0.999", gen_(tone, "-c:a flac"));

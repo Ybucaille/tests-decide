@@ -1,6 +1,6 @@
 //! `output = "audio"`: compare two audio files sample by sample, through `ffmpeg`.
 //!
-//! Both files are decoded, with no resampling, to 32-bit float WAV streams and compared as they
+//! Both files are decoded, with no resampling, to 64-bit float WAV streams and compared as they
 //! stream. Sample rate, channel count, length and every sample must match, samples within
 //! `audio_tolerance` (absolute, full scale is 1.0). Container, codec, bit rate, tags and video
 //! are not compared; the first audio stream is the one that counts.
@@ -42,8 +42,16 @@ impl Decoder {
         let mut child = Command::new("ffmpeg")
             .args(["-v", "error", "-nostdin", "-i"])
             .arg(audio)
-            .args(["-map", "0:a:0", "-vn", "-sn", "-dn"])
-            .args(["-c:a", "pcm_f32le", "-f", "wav", "-"])
+            .args([
+                "-map",
+                "0:a:0",
+                "-map_metadata",
+                "-1",
+                "-fflags",
+                "+bitexact",
+            ])
+            .args(["-vn", "-sn", "-dn"])
+            .args(["-c:a", "pcm_f64le", "-f", "wav", "-"])
             .stdout(Stdio::piped())
             .stderr(stderr)
             .spawn()
@@ -81,7 +89,7 @@ impl Decoder {
                     let f = take(&mut self.out, size + size % 2)?;
                     self.channels = usize::from(u16::from_le_bytes(f[2..4].try_into().ok()?));
                     self.rate = u32::from_le_bytes(f[4..8].try_into().ok()?);
-                    if u16::from_le_bytes(f[14..16].try_into().ok()?) != 32 {
+                    if u16::from_le_bytes(f[14..16].try_into().ok()?) != 64 {
                         return None;
                     }
                 }
@@ -95,6 +103,8 @@ impl Decoder {
 
     /// What ffmpeg said, or a generic line.
     fn problem(&mut self) -> String {
+        // ffmpeg may be blocked writing into a pipe nobody reads: stop it before waiting.
+        let _ = self.child.kill();
         let _ = self.child.wait();
         let log = std::fs::read_to_string(&self.log.0).unwrap_or_default();
         let log: String = log.trim().chars().take(200).collect();
@@ -106,22 +116,23 @@ impl Decoder {
     }
 
     /// Up to `n` samples; fewer only at the end of the stream. An error if a sample is cut.
-    fn samples(&mut self, n: usize) -> Result<Vec<f32>, String> {
-        let mut buf = vec![0u8; n * 4];
+    fn samples(&mut self, n: usize) -> Result<Vec<f64>, String> {
+        let mut buf = vec![0u8; n * 8];
         let mut got = 0;
         while got < buf.len() {
             match self.out.read(&mut buf[got..]) {
                 Ok(0) => break,
                 Ok(k) => got += k,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e.to_string()),
             }
         }
-        if got % (4 * self.channels) != 0 {
+        if got % (8 * self.channels) != 0 {
             return Err("the stream ended in the middle of a sample frame".into());
         }
         Ok(buf[..got]
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .chunks_exact(8)
+            .map(|c| f64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]))
             .collect())
     }
 
@@ -196,7 +207,7 @@ fn compare(da: &mut Decoder, db: &mut Decoder, tol: f64) -> Result<(), String> {
         let n = sa.len().min(sb.len());
         for i in 0..n {
             let (x, y) = (sa[i], sb[i]);
-            let d = f64::from(x - y).abs();
+            let d = (x - y).abs();
             let same = x.to_bits() == y.to_bits() || d <= tol;
             if !same {
                 bad += 1;
