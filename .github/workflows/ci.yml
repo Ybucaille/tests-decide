@@ -23,6 +23,12 @@ jobs:
           grep -q "15/1000 differ" /tmp/badge.svg
           printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"check","arguments":{"show":1}}}' \
             | ../../target/release/tests-decide mcp | grep -q '\\"done\\": false'
+      - name: float trace example (jsonl with a tolerance)
+        run: |
+          PATH=$PWD/target/release:$PATH sh examples/float-trace/run.sh | tee /tmp/ft.txt
+          grep -q "reordered keys.*identical 0" /tmp/ft.txt
+          grep -q "jsonl, tolerance 1e-9: .*identical 50 ✓" /tmp/ft.txt
+          grep -q "0.001 bug.*identical 0" /tmp/ft.txt
       - name: minimize shrinks the planted bug to the empty input
         run: |
           cd examples/planted-bug

@@ -244,9 +244,9 @@ For a step-by-step guide see [docs/agents.md](docs/agents.md).
 | | Feature |
 |---|---|
 | ✅ v0.1 | `init`, `record`, `check`; stdout, stderr and exit code, byte for byte; seeded generator; timeouts; CI gate |
-| 🚧 v0.2 (unreleased) | `{output}`, pixel comparison for PNG, BMP and GIF with a visual diff, lockfile, `compare.replace`, JSON generator, badge, GitHub Action, MCP server, `minimize`, `-j`, `check --json` |
+| 🚧 v0.2 (unreleased) | `stdout = "jsonl"` with `json_tolerance` (JSON-state traces, see [`examples/float-trace`](examples/float-trace/run.sh)), `{output}`, pixel comparison for PNG, BMP and GIF with a visual diff, lockfile, `compare.replace`, JSON generator, badge, GitHub Action, MCP server, `minimize`, `-j`, `check --json` |
 | 🔜 next | Video frames; crates.io and prebuilt binaries |
-| 🔜 later | structured `trace` comparison (JSON state per step, with tolerances) for emulators, physics and VMs; native Windows shell support |
+| 🔜 later | native Windows shell support |
 
 ## Limits
 
