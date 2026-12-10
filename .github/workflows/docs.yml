@@ -3,7 +3,6 @@ name: docs
 # when the repository has Pages set to "GitHub Actions" and the variable PAGES is "true".
 on:
   push:
-    branches: [main]
   pull_request:
 permissions:
   contents: read
