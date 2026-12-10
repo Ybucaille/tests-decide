@@ -8,6 +8,7 @@ BEGIN {
   print "| Result | Command | Identical |"
   print "|---|---|---|"
 }
+/^#/ { next }
 {
   name = $1; sub(/:$/, "", name)
   line = $0; sub(/^[^:]*: /, "", line)
