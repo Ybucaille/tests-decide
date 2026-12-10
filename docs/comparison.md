@@ -18,7 +18,7 @@ If you only have a handful of cases you wrote yourself, a snapshot test is simpl
 
 ## …differential fuzzers (cargo-fuzz, AFL, libFuzzer)
 
-Fuzzers explore inputs guided by coverage, which finds inputs you would never generate, but they need a harness in the language of the code under test and, for differential use, both implementations linked into one process. tests-decide is black-box: it runs two *commands* and compares what they print, so the original can be a binary from 2009, a Python script or a closed tool, and the rewrite can be in any language. The price is that its inputs are random (or yours), not coverage-guided. They are complementary: let a fuzzer find the strange input, then add it to `inputs` so it stays proven forever.
+Fuzzers explore inputs guided by coverage, which finds inputs you would never generate. libFuzzer and cargo-fuzz need an in-process harness in the language of the code under test, and AFL can drive a standalone binary, but differential fuzzing always means writing the harness that runs both programs and compares them. tests-decide is black-box: it runs two *commands* and compares what they print, so the original can be a binary from 2009, a Python script or a closed tool, and the rewrite can be in any language. The price is that its inputs are random (or yours), not coverage-guided. They are complementary: let a fuzzer find the strange input, then add it to `inputs` so it stays proven forever.
 
 ## …property-based tests
 

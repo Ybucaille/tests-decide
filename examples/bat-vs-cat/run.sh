@@ -1,10 +1,11 @@
 #!/bin/sh
 # bat (a Rust "cat with wings") against GNU cat, on 1000 generated inputs per mode.
-# bat is not meant to be a cat clone: `--plain` turns off its decorations, and this shows how far
-# that gets. Needs: tests-decide, bat, GNU cat.
+# bat is not meant to be a cat clone: with its output on a pipe it behaves like cat, and this shows
+# how far that gets and where its formatting flags start. Needs: tests-decide, bat, GNU cat.
 set -eu
 export LC_ALL=C
 TD=${TD:-tests-decide}
+case $TD in */*) TD=$(cd "$(dirname "$TD")" && pwd)/$(basename "$TD") ;; esac
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 check() { # name, kind, cat flags, bat flags
   d="$work/$1"; mkdir -p "$d"

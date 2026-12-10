@@ -12,7 +12,7 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - name: the crate packages and builds as it would be published (dry run, nothing is uploaded)
-        run: cargo publish --dry-run --locked --allow-dirty
+        run: cargo publish --dry-run --locked
       - run: sh -n install.sh && cargo metadata --no-deps --format-version 1 >/dev/null
       - name: dogfood (a planted bug must be caught)
         run: |
@@ -189,6 +189,7 @@ jobs:
       - name: README numbers for bat against cat
         run: |
           PATH=$PWD/target/release:$PATH sh examples/bat-vs-cat/run.sh | tee /tmp/bat.txt
+          bat --version | grep -qx "bat 0\.27\.0"
           cat --version | head -1 | grep -q "GNU coreutils) 9.4"
           test "$(grep -c "identical 1000 ✓" /tmp/bat.txt)" = 2
           grep -Eq "show-all .*identical 23 *$" /tmp/bat.txt
@@ -204,11 +205,12 @@ jobs:
           key: choose-1.3.7
       - run: command -v choose || cargo install choose --locked --version 1.3.7
       - run: cargo build --release
+      - run: sudo apt-get install -y gawk
       - name: README numbers for choose against awk
         run: |
           PATH=$PWD/target/release:$PATH sh examples/choose-vs-awk/run.sh | tee /tmp/choose.txt
           awk -W version 2>&1 | head -1 | grep -q "GNU Awk 5.2.1"
-          choose --version | grep -q "1.3.7"
+          choose --version | grep -qx "choose 1\.3\.7"
           test "$(grep -c "identical 1000 ✓" /tmp/choose.txt)" = 3
           grep -Eq "last .*identical 453 *$" /tmp/choose.txt
           grep -Eq "range .*identical 22 *$" /tmp/choose.txt

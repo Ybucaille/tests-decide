@@ -155,7 +155,7 @@ The only difference is `-c` on input with no match: grep prints `0`, ripgrep pri
 
 ### bat against cat
 
-[bat](https://github.com/sharkdp/bat) 0.27.0 (Rust) against GNU cat 9.4, 1,000 generated inputs per mode, files given as an argument. bat is not a cat clone: this shows how far `--plain` goes as a drop-in, and where the decorations start. Reproduce it with [`examples/bat-vs-cat/run.sh`](examples/bat-vs-cat/run.sh).
+[bat](https://github.com/sharkdp/bat) 0.27.0 (Rust) against GNU cat 9.4, 1,000 generated inputs per mode, files given as an argument. bat is not a cat clone: this shows how far it goes as a drop-in when its output is a pipe, and where its formatting flags start. Reproduce it with [`examples/bat-vs-cat/run.sh`](examples/bat-vs-cat/run.sh).
 
 | cat | bat | Inputs | Identical |
 |---|---|---|---|
@@ -164,7 +164,7 @@ The only difference is `-c` on input with no match: grep prints `0`, ripgrep pri
 | `-A` | `--show-all --plain` | random bytes | 23 / 1000 ✗ |
 | `-n` | `--number --style=numbers` | text lines | 12 / 1000 ✗ |
 
-`--plain` is a byte-exact `cat`, including on binary data. The two flags that format output differ by design, and `minimize` names how: for the single byte `0xC1`, `cat -A` prints `M-A` and bat prints `\xC1`; for the input `t` with no final newline, `cat -n` prints `     1<TAB>t` and bat prints `   1 t` plus a newline it adds.
+When its output is not a terminal, bat is a byte-exact `cat`, including on binary data (with or without `--plain`; on a terminal it refuses binary files). The two flags that format output differ by design, and `minimize` names how: for the single byte `0xC1`, `cat -A` prints `M-A` and bat prints `\xC1`; for the input `t` with no final newline, `cat -n` prints `     1<TAB>t` and bat prints `   1 t` plus a newline it adds.
 
 ### choose against awk
 
@@ -178,7 +178,7 @@ The only difference is `-c` on input with no match: grep prints `0`, ripgrep pri
 | `{print $NF}` | `-1` | 453 / 1000 ✗ |
 | fields 2 to 4, space-separated | `1:3` | 22 / 1000 ✗ |
 
-Both failures come from lines that are shorter than expected, and `minimize` shrinks them to one byte: on an input holding a single tab, `awk '{print $NF}'` prints the line itself (there are no fields, so `$NF` is `$0`) and `choose -1` prints an empty line; and when a range runs past the last field, awk still prints a separator for each missing field while choose prints only what exists.
+Both failures come from lines with fewer fields than selected (none at all, for `$NF`), and `minimize` shrinks them to one byte: on an input holding a single tab, `awk '{print $NF}'` prints the line itself (there are no fields, so `$NF` is `$0`) and `choose -1` prints an empty line; and when a range runs past the last field, awk still prints a separator for each missing field while choose prints only what exists.
 
 ### jq against jaq
 

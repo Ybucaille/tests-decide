@@ -5,6 +5,7 @@
 set -eu
 export LC_ALL=C
 TD=${TD:-tests-decide}
+case $TD in */*) TD=$(cd "$(dirname "$TD")" && pwd)/$(basename "$TD") ;; esac
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 check() { # name, awk program, choose arguments
   d="$work/$1"; mkdir -p "$d"
