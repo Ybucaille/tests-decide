@@ -5,7 +5,7 @@
 # diff headers are blanked. SHOW=1 prints the first failing case of each row instead of the counts. The scripts use the fixed file name `other`: run with -j 1 (the default).
 # Needs: tests-decide, `diffutils` (cargo install diffutils --locked --version 0.6.0), GNU diff and cmp.
 set -eu
-export LC_ALL=C
+export LC_ALL=C.UTF-8   # not C: in the POSIX locale GNU diff -c prints ctime-style header dates
 TD=${TD:-tests-decide}
 case $TD in */*) TD=$(cd "$(dirname "$TD")" && pwd)/$(basename "$TD") ;; esac
 UU=${UU:-diffutils}
