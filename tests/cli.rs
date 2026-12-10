@@ -342,3 +342,25 @@ fn variant_placeholder_rules() {
         assert_eq!(p.code(&["record"]), 2, "{bad}");
     }
 }
+
+#[test]
+fn runaway_output_is_a_recorded_outcome_not_an_out_of_memory() {
+    let p = Proof::new("limit", "x", "");
+    let toml = |rewrite: &str| {
+        format!(
+            "[original]\nrun = \"yes\"\nmax_output_bytes = \"2KiB\"\n[rewrite]\nrun = \"{rewrite}\"\nmax_output_bytes = \"2KiB\"\n[cases]\ngenerate = {{ kind = \"lines\", count = 3, max_size = 10, seed = 1 }}\n"
+        )
+    };
+    std::fs::write(p.path("tests-decide.toml"), toml("yes")).unwrap();
+    assert_eq!(p.code(&["record"]), 0);
+    assert_eq!(p.code(&["check"]), 0);
+    // A rewrite that stops early must differ from an original that never does.
+    std::fs::write(p.path("tests-decide.toml"), toml("head -c 100 /dev/zero")).unwrap();
+    let out = p.run(&["check", "--show", "1"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(
+        text(&out).contains("output limit exceeded"),
+        "{}",
+        text(&out)
+    );
+}

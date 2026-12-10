@@ -19,6 +19,9 @@ pub struct Outcome {
     pub exit_code: Option<i32>,
     #[serde(default)]
     pub timed_out: bool,
+    /// The program printed (or wrote) more than `max_output_bytes` and was stopped.
+    #[serde(default)]
+    pub output_limit: bool,
     /// Content of the `{output}` file; None when the program did not create it.
     #[serde(default, with = "b64_opt")]
     pub output: Option<Vec<u8>>,
@@ -162,45 +165,78 @@ pub fn run_variant(
     } else {
         None
     };
-    let mut out = child.stdout.take().unwrap();
-    let mut err = child.stderr.take().unwrap();
-    let t_out = std::thread::spawn(move || {
-        let mut v = Vec::new();
-        let _ = out.read_to_end(&mut v);
-        v
-    });
-    let t_err = std::thread::spawn(move || {
-        let mut v = Vec::new();
-        let _ = err.read_to_end(&mut v);
-        v
-    });
+    let limit = p.max_output_bytes.0;
+    let over = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // Read at most `limit` + 1 bytes: one extra byte proves the limit was exceeded.
+    fn capped(
+        mut pipe: impl Read + Send + 'static,
+        limit: usize,
+        over: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> std::thread::JoinHandle<Vec<u8>> {
+        std::thread::spawn(move || {
+            let mut v = Vec::new();
+            let _ = (&mut pipe).take(limit as u64 + 1).read_to_end(&mut v);
+            if v.len() > limit {
+                v.truncate(limit);
+                over.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            v
+        })
+    }
+    let t_out = capped(child.stdout.take().unwrap(), limit, over.clone());
+    let t_err = capped(child.stderr.take().unwrap(), limit, over.clone());
 
-    let (exit_code, timed_out) = match child.wait_timeout(Duration::from_millis(p.timeout_ms))? {
-        Some(status) => (status.code(), false),
-        None => {
-            #[cfg(unix)]
-            // SAFETY: plain syscall; the pgid is the child's pid because of process_group(0).
-            unsafe {
-                libc::kill(-(child.id() as i32), libc::SIGKILL)
-            };
-            #[cfg(not(unix))]
-            let _ = child.kill(); // Windows: only the shell, not what it started
-            let _ = child.wait();
-            (None, true)
+    let kill = |child: &mut std::process::Child| {
+        #[cfg(unix)]
+        // SAFETY: plain syscall; the pgid is the child's pid because of process_group(0).
+        unsafe {
+            libc::kill(-(child.id() as i32), libc::SIGKILL)
+        };
+        #[cfg(not(unix))]
+        let _ = child.kill(); // Windows: only the shell, not what it started
+        let _ = child.wait();
+    };
+    let deadline = std::time::Instant::now() + Duration::from_millis(p.timeout_ms);
+    let (exit_code, timed_out, mut output_limit) = loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let slice = left.min(Duration::from_millis(50));
+        if let Some(status) = child.wait_timeout(slice)? {
+            break (status.code(), false, false);
+        }
+        if over.load(std::sync::atomic::Ordering::Relaxed) {
+            kill(&mut child);
+            break (None, false, true);
+        }
+        if left.is_zero() {
+            kill(&mut child);
+            break (None, true, false);
         }
     };
     if let Some(t) = stdin_thread {
         let _ = t.join();
     }
     let output = match &out_dir {
-        Some(d) => std::fs::read(d.0.join(&p.output_name)).ok(),
+        Some(d) => {
+            let f = d.0.join(&p.output_name);
+            if std::fs::metadata(&f).is_ok_and(|m| m.len() > limit as u64) {
+                output_limit = true;
+                None
+            } else {
+                std::fs::read(f).ok()
+            }
+        }
         None => None,
     };
+    let stdout = t_out.join().unwrap_or_default();
+    let stderr = t_err.join().unwrap_or_default();
+    // Only now are both readers done, so the flag is final.
+    output_limit |= over.load(std::sync::atomic::Ordering::Relaxed);
     Ok(Outcome {
-        stdout: t_out.join().unwrap_or_default(),
-        stderr: t_err.join().unwrap_or_default(),
+        stdout,
+        stderr,
         exit_code,
         timed_out,
+        output_limit,
         output,
     })
 }
@@ -255,6 +291,7 @@ mod tests {
             stdin,
             timeout_ms,
             output_name: "out.bin".into(),
+            max_output_bytes: crate::config::Size(1 << 20),
         }
     }
 
@@ -353,6 +390,21 @@ mod tests {
         .unwrap_err();
         assert!(format!("{err:#}").contains("missing.txt"), "{err:#}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn runaway_output_is_stopped() {
+        let dir = std::env::temp_dir();
+        let mut p = prog("yes", false, 20_000);
+        p.max_output_bytes = crate::config::Size(10_000);
+        let t = std::time::Instant::now();
+        let o = run(&p, Path::new("/dev/null"), &dir).unwrap();
+        assert!(o.output_limit && !o.timed_out, "{o:?}");
+        assert_eq!(o.stdout.len(), 10_000);
+        assert!(t.elapsed() < Duration::from_secs(5));
+        // Below the limit nothing changes.
+        let o = run(&prog("echo ok", false, 5000), Path::new("/dev/null"), &dir).unwrap();
+        assert!(!o.output_limit);
     }
 
     #[test]

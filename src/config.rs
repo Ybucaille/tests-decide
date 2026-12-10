@@ -38,6 +38,15 @@ pub struct Program {
     /// path of a fresh, empty directory joined with this name. Defaults to "out.bin".
     #[serde(default = "default_output_name")]
     pub output_name: String,
+    /// Stop a program that prints more than this on stdout or stderr (or writes a bigger
+    /// `{output}` file), so one runaway case cannot exhaust memory. The case is recorded as
+    /// "output limit exceeded" and must do the same on the rewrite.
+    #[serde(default = "default_max_output")]
+    pub max_output_bytes: Size,
+}
+
+fn default_max_output() -> Size {
+    Size(64 * 1024 * 1024)
 }
 
 fn default_output_name() -> String {

@@ -16,6 +16,8 @@ pub enum Diff {
         got: Option<i32>,
         expected_timeout: bool,
         got_timeout: bool,
+        expected_limit: bool,
+        got_limit: bool,
     },
 }
 
@@ -43,13 +45,17 @@ pub fn compare(c: &Compare, expected: &Outcome, got: &Outcome) -> Vec<Diff> {
     let (expected, got) = (&expected, &got);
     let mut v = Vec::new();
     if c.exit_code == Mode::Exact
-        && (expected.exit_code != got.exit_code || expected.timed_out != got.timed_out)
+        && (expected.exit_code != got.exit_code
+            || expected.timed_out != got.timed_out
+            || expected.output_limit != got.output_limit)
     {
         v.push(Diff::Exit {
             expected: expected.exit_code,
             got: got.exit_code,
             expected_timeout: expected.timed_out,
             got_timeout: got.timed_out,
+            expected_limit: expected.output_limit,
+            got_limit: got.output_limit,
         });
     }
     if let Some(detail) = compare_output(c, expected, got) {
@@ -244,8 +250,9 @@ pub fn first_difference(a: &[u8], b: &[u8]) -> usize {
         .unwrap_or(a.len().min(b.len()))
 }
 
-fn exit_str(code: Option<i32>, timeout: bool) -> String {
+fn exit_str(code: Option<i32>, timeout: bool, limit: bool) -> String {
     match (code, timeout) {
+        _ if limit => "output limit exceeded".into(),
         (_, true) => "timeout".into(),
         (Some(c), _) => c.to_string(),
         (None, _) => "killed by signal".into(),
@@ -280,11 +287,13 @@ impl fmt::Display for Diff {
                 got,
                 expected_timeout,
                 got_timeout,
+                expected_limit,
+                got_limit,
             } => write!(
                 f,
                 "    exit code    original {}, rewrite {}",
-                exit_str(*expected, *expected_timeout),
-                exit_str(*got, *got_timeout)
+                exit_str(*expected, *expected_timeout, *expected_limit),
+                exit_str(*got, *got_timeout, *got_limit)
             ),
             Diff::Bytes {
                 stream,
@@ -322,6 +331,7 @@ mod tests {
             stderr: vec![],
             exit_code: Some(code),
             timed_out: false,
+            output_limit: false,
             output: None,
         }
     }

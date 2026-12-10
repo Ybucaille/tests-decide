@@ -164,6 +164,7 @@ Structure, strings and types match everywhere. The differences are all about num
 run = "gzip -c {input}"     # shell command; {input} = path of the case
 stdin = false               # true: pipe the case on stdin instead
 timeout_ms = 10000          # a timeout is recorded and must happen on the rewrite too
+max_output_bytes = "64MiB"  # a program printing more is stopped; that is recorded too (memory guard)
 
 [rewrite]
 run = "./target/release/mygzip -c {input}"
