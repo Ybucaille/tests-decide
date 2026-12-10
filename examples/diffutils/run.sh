@@ -2,7 +2,7 @@
 # uutils diffutils (Rust) against GNU diffutils, on 1000 generated inputs per command.
 # Each case is compared with a changed copy of itself (a line appended after reversing its lines, a
 # byte appended, or a byte prepended), so every case has a difference to report. Timestamps in
-# diff headers are blanked. The scripts use the fixed file name `other`: run with -j 1 (the default).
+# diff headers are blanked. SHOW=1 prints the first failing case of each row instead of the counts. The scripts use the fixed file name `other`: run with -j 1 (the default).
 # Needs: tests-decide, `diffutils` (cargo install diffutils --locked --version 0.6.0), GNU diff and cmp.
 set -eu
 export LC_ALL=C
@@ -31,7 +31,7 @@ generate = { kind = "$2", count = 1000, max_size = "4KiB", seed = 1 }
 [compare]
 replace = [{ pattern = "\\\\d{4}-\\\\d\\\\d-\\\\d\\\\d \\\\d\\\\d:\\\\d\\\\d:\\\\d\\\\d(\\\\.\\\\d+)? [+-]\\\\d{4}", with = "TIMESTAMP" }]
 TOML
-  (cd "$d" && $TD record >/dev/null && printf '%-10s %-6s %-12s ' "$1" "$2" "$4" && $TD check --show 0 | grep -E 'identical' | tr -s ' ' | tr -d '\n'; echo)
+  (cd "$d" && $TD record >/dev/null && printf '%-10s %-6s %-12s ' "$1" "$2" "$4" && if [ -n "${SHOW:-}" ]; then $TD check --show "$SHOW" | grep -v '^$' | head -30; else $TD check --show 0 | grep -E 'identical' | tr -s ' ' | tr -d '\n'; echo; fi)
 }
 check diff-normal lines 'rev_x' 'diff'
 check diff-unified lines 'rev_x' 'diff -u'

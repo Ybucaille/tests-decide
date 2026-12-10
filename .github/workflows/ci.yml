@@ -253,6 +253,7 @@ jobs:
           diff --version | head -1
           type diff cmp
           PATH=$PWD/target/release:$PATH sh examples/diffutils/run.sh
+          echo "=== first failing case of each row"; SHOW=1 PATH=$PWD/target/release:$PATH sh examples/diffutils/run.sh 2>&1 | cut -c1-200 | head -150
           cd /tmp && printf 'a\nb\nc\nd\n' > x1 && printf 'a\nB\nc\nd\ne\n' > x2 && printf '\n\n;' > z1 && printf ';\nx\n' > z2
           U=~/.cargo/bin/diffutils
           norm() { sed -E 's/[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ [+-][0-9]{4}/TS/'; }
