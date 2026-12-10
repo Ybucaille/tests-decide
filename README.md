@@ -11,7 +11,8 @@
 <a href="https://github.com/Ybucaille/tests-decide/stargazers"><img src="https://img.shields.io/github/stars/Ybucaille/tests-decide?style=flat&colorA=0d1117&colorB=3fb950&label=stars" alt="GitHub stars"></a>
 <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-0d1117?style=flat&colorA=0d1117&colorB=3fb950" alt="MIT or Apache-2.0"></a>
 <a href="https://ko-fi.com/pivuche"><img src="https://img.shields.io/badge/support-ko--fi-0d1117?style=flat&colorA=0d1117&colorB=db61a2" alt="Support on Ko-fi"></a>
-<img src="https://img.shields.io/badge/status-v0.2%20early-0d1117?style=flat&colorA=0d1117&colorB=d29922" alt="status: v0.2, early">
+<a href="https://crates.io/crates/tests-decide"><img src="https://img.shields.io/crates/v/tests-decide?style=flat&colorA=0d1117&colorB=3fb950&label=crates.io" alt="crates.io version"></a>
+<a href="https://github.com/Ybucaille/tests-decide/releases/latest"><img src="https://img.shields.io/github/v/release/Ybucaille/tests-decide?style=flat&colorA=0d1117&colorB=3fb950&label=release" alt="latest release"></a>
 </p>
 
 > Coding agents made rewriting cheap. The hard part is the question that comes after: **is it the same program?**
@@ -37,10 +38,15 @@ See also [how this differs from snapshot tests, fuzzers and property tests](docs
 ## Install
 
 ```sh
+# from crates.io (Rust 1.88 or later)
 cargo install --locked tests-decide
+
+# or a prebuilt, checksummed binary (Linux x86_64, macOS arm64 and x86_64)
+curl -fsSL https://raw.githubusercontent.com/Ybucaille/tests-decide/main/install.sh | sh
+cargo binstall tests-decide
 ```
 
-Prebuilt binaries (Linux x86_64, macOS arm64 and x86_64, checksummed) install with `curl -fsSL https://raw.githubusercontent.com/Ybucaille/tests-decide/main/install.sh | sh`, or `cargo binstall tests-decide`. Building from source requires Rust 1.88 or later. Linux and macOS (both run in CI). Windows builds and has a smoke test in CI; commands run through `sh -c` by default (Git for Windows provides `sh`); set `shell = "cmd"` or `shell = "powershell"` on `[original]` and `[rewrite]` (part of the lock for the original) to run native Windows commands instead (smoke-tested in CI). Limits: with `cmd`, a case path containing `%` or `!` is refused (cmd would expand it); with `powershell`, `-Command` reports only 0 or 1 as exit code, so end your command with `; exit $LASTEXITCODE` if the exact code matters. A timeout kills the whole process tree with `taskkill`. Prebuilt binaries are attached to each tagged release.
+The binaries are attached to each [release](https://github.com/Ybucaille/tests-decide/releases). Linux and macOS (both run in CI). Windows builds and has a smoke test in CI; commands run through `sh -c` by default (Git for Windows provides `sh`); set `shell = "cmd"` or `shell = "powershell"` on `[original]` and `[rewrite]` (part of the lock for the original) to run native Windows commands instead (smoke-tested in CI). Limits: with `cmd`, a case path containing `%` or `!` is refused (cmd would expand it); with `powershell`, `-Command` reports only 0 or 1 as exit code, so end your command with `; exit $LASTEXITCODE` if the exact code matters. A timeout kills the whole process tree with `taskkill`. Prebuilt binaries are attached to each tagged release.
 
 ## Try it in 60 seconds
 
