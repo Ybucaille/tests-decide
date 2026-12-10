@@ -85,11 +85,15 @@ pub fn run_check(
             }
             let mut lines: Vec<String> = diffs.iter().map(|d| d.to_string()).collect();
             // Cases finish in any order, so allow some spare images; extras are removed below.
-            if cfg.compare.output == OutputMode::Image
+            if matches!(cfg.compare.output, OutputMode::Image | OutputMode::Video)
                 && diffs.iter().any(|d| matches!(d, diff::Diff::Output { .. }))
                 && pngs.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4 * MAX_KEPT
                 && let (Some(a), Some(b)) = (&r.outcome.output, &got.output)
-                && let Some(png) = diff::visual_diff(a, b, cfg.compare.image_tolerance)
+                && let Some(png) = if cfg.compare.output == OutputMode::Video {
+                    crate::video::first_diff_png(a, b, cfg.compare.image_tolerance)
+                } else {
+                    diff::visual_diff(a, b, cfg.compare.image_tolerance)
+                }
             {
                 let file = dir.join(format!("case-{i:05}.png"));
                 // A bonus file: failing to write it must not fail the check.

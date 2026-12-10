@@ -14,7 +14,7 @@
 - `record` runs the original a second time on up to 25 cases and warns when it does not repeat itself (timestamps, PIDs, randomness), (`--no-rerun` skips it) before a proof can fail for reasons no rewrite could fix.
 - Performance: 10,000 cases record in 9 s and check in 8 s with `-j 4` (README, `examples/bench`).
 - `install.sh` and `cargo binstall` metadata for the prebuilt release binaries.
-- `output = "video"`: compare videos frame by frame through ffmpeg, streaming, with the pixel tolerance of `image_tolerance`.
+- `output = "video"`: compare videos frame by frame through ffmpeg, streaming, with the pixel tolerance of `image_tolerance`. A failing case gets a PNG of the first differing frame (original | difference | rewrite).
 - Tutorial (`docs/tutorial.md`) replayed by CI from `examples/tutorial`.
 - `shell = "cmd"` or `"powershell"` on a program: run Windows commands natively, with `{input}` quoted for that shell (default stays `sh -c`).
 - `minimize --min-bytes`, line and column of the first difference, `-j`.

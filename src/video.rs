@@ -240,3 +240,38 @@ fn compare(da: &mut Decoder, db: &mut Decoder, tol: u8) -> Result<(), String> {
         None => Ok(()),
     }
 }
+
+/// A picture of the first frame that differs (original | difference | rewrite), for the report.
+/// None when the videos match, the frames differ in size, or ffmpeg cannot decode them.
+pub fn first_diff_png(a: &[u8], b: &[u8], tol: u8) -> Option<Vec<u8>> {
+    let (fa, fb) = (Scratch::new(a).ok()?, Scratch::new(b).ok()?);
+    let mut da = Decoder::start(&fa.0).ok()?;
+    let mut db = match Decoder::start(&fb.0) {
+        Ok(d) => d,
+        Err(_) => {
+            da.abort();
+            return None;
+        }
+    };
+    let found = loop {
+        let (Ok(Some((wa, ha, pa))), Ok(Some((wb, hb, pb)))) = (da.frame(), db.frame()) else {
+            break None;
+        };
+        if (wa, ha) != (wb, hb) {
+            break None;
+        }
+        if pa.iter().zip(&pb).any(|(x, y)| x.abs_diff(*y) > tol) {
+            break Some((wa as u32, ha as u32, pa, pb));
+        }
+    };
+    da.abort();
+    db.abort();
+    let (w, h, pa, pb) = found?;
+    let png = |p: Vec<u8>| {
+        let img = image::RgbaImage::from_raw(w, h, p)?;
+        let mut buf = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut buf, image::ImageFormat::Png).ok()?;
+        Some(buf.into_inner())
+    };
+    crate::diff::visual_diff(&png(pa)?, &png(pb)?, tol)
+}

@@ -514,6 +514,14 @@ fn videos_are_compared_frame_by_frame() {
     let out = p.run(&["check", "--show", "1"]);
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert!(text(&out).contains("frame 0"), "{}", text(&out));
+    assert!(text(&out).contains("visual diff"), "{}", text(&out));
+    let png = std::fs::read_dir(p.path(".tests-decide/diffs"))
+        .expect("diffs dir")
+        .flatten()
+        .find(|e| e.file_name().to_string_lossy().ends_with(".png"))
+        .expect("a png");
+    let img = image::open(png.path()).unwrap();
+    assert_eq!((img.width(), img.height()), (3 * 64 + 8, 48));
     std::fs::write(
         p.path("tests-decide.toml"),
         toml(gen_("-t 0.5", "-pix_fmt yuv444p -c:v ffv1 -level 1", "r")),

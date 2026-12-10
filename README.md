@@ -358,9 +358,9 @@ That is about 2.5 ms per case sequentially, almost all of it starting `sh` and t
 | | Feature |
 |---|---|
 | ✅ v0.1 | `init`, `record`, `check`; stdout, stderr and exit code, byte for byte; seeded generator; timeouts; CI gate |
-| 🚧 v0.2 (unreleased) | `output = "video"` (frame by frame, through ffmpeg), `stdout = "jsonl"` with `json_tolerance` (JSON-state traces, see [`examples/float-trace`](examples/float-trace/run.sh)), `{output}`, pixel comparison for PNG, BMP and GIF with a visual diff, lockfile, `compare.replace`, JSON generator, badge, GitHub Action, MCP server, `minimize`, `-j`, `check --json` |
+| 🚧 v0.2 (unreleased) | `output = "video"` (frame by frame, through ffmpeg, with a visual diff of the first differing frame), `stdout = "jsonl"` with `json_tolerance` (JSON-state traces, see [`examples/float-trace`](examples/float-trace/run.sh)), `{output}`, pixel comparison for PNG, BMP and GIF with a visual diff, lockfile, `compare.replace`, JSON generator, badge, GitHub Action, MCP server, `minimize`, `-j`, `check --json` |
 | 🔜 next | crates.io and a first tagged release (prebuilt binaries are built by `release.yml`) |
-| 🔜 later | audio comparison; a visual diff for videos |
+| 🔜 later | audio comparison |
 
 ## Limits
 
