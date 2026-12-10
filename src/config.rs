@@ -154,6 +154,11 @@ pub struct Compare {
     /// paths). Applied to stdout and stderr of both programs, so it can only hide what you name.
     #[serde(default)]
     pub replace: Vec<Replace>,
+    /// Only for `stdout = "jsonl"`: two numbers match when they differ by at most this much,
+    /// absolute or relative to the larger one. Integers (no decimal point or exponent) must match
+    /// digit for digit; if either side is written as a float, both are compared as f64. Default 0.
+    #[serde(default)]
+    pub json_tolerance: f64,
     /// Only for `output = "image"`: largest allowed difference per colour channel (0-255).
     #[serde(default)]
     pub image_tolerance: u8,
@@ -166,6 +171,7 @@ impl Default for Compare {
             stderr: Mode::Exact,
             exit_code: Mode::Exact,
             output: OutputMode::Exact,
+            json_tolerance: 0.0,
             replace: Vec::new(),
             image_tolerance: 0,
         }
@@ -181,6 +187,9 @@ fn exact() -> Mode {
 pub enum Mode {
     Exact,
     Ignore,
+    /// stdout only: one JSON value per line, compared value by value with `json_tolerance`
+    /// for numbers. For programs that print their state at every step.
+    Jsonl,
 }
 
 #[derive(Debug, Deserialize)]
@@ -250,6 +259,15 @@ impl Config {
         }
         // One limit for both programs, or a truncated stream would differ for no reason.
         cfg.rewrite.max_output_bytes = cfg.original.max_output_bytes;
+        if cfg.compare.stderr == Mode::Jsonl || cfg.compare.exit_code == Mode::Jsonl {
+            bail!("\"jsonl\" only applies to compare.stdout");
+        }
+        if cfg.compare.json_tolerance != 0.0 && cfg.compare.stdout != Mode::Jsonl {
+            bail!("compare.json_tolerance only applies with stdout = \"jsonl\"");
+        }
+        if !(0.0..1.0).contains(&cfg.compare.json_tolerance) {
+            bail!("compare.json_tolerance must be a number from 0 to below 1");
+        }
         cfg.raw = text;
         cfg.lock_path = path.with_extension("lock");
         if cfg.compare.output == OutputMode::Image

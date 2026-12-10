@@ -145,8 +145,16 @@ pub fn describe(cfg: &Config) -> String {
         ("stderr", c.stderr),
         ("exit code", c.exit_code),
     ] {
-        if m == Mode::Exact {
-            v.push(name.to_string());
+        match m {
+            Mode::Exact => v.push(name.to_string()),
+            Mode::Jsonl if c.json_tolerance == 0.0 => {
+                v.push(format!("{name} (JSON lines, value by value)"))
+            }
+            Mode::Jsonl => v.push(format!(
+                "{name} (JSON lines, numbers within {})",
+                c.json_tolerance
+            )),
+            Mode::Ignore => {}
         }
     }
     let has_output = cfg.original.run.contains("{output}") || cfg.rewrite.run.contains("{output}");

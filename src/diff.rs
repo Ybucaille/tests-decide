@@ -9,6 +9,11 @@ pub enum Diff {
         expected: Vec<u8>,
         got: Vec<u8>,
     },
+    /// A stream differs in a way that needs words, not bytes (JSON lines).
+    Stream {
+        stream: &'static str,
+        detail: String,
+    },
     /// The `{output}` file differs; `detail` says how (pixel, size, missing file).
     Output { detail: String },
     Exit {
@@ -65,6 +70,14 @@ pub fn compare(c: &Compare, expected: &Outcome, got: &Outcome) -> Vec<Diff> {
     }
     if let Some(detail) = compare_output(c, expected, got) {
         v.push(Diff::Output { detail });
+    }
+    if c.stdout == Mode::Jsonl
+        && let Some(detail) = jsonl_diff(&expected.stdout, &got.stdout, c.json_tolerance)
+    {
+        v.push(Diff::Stream {
+            stream: "stdout",
+            detail: format!("(JSON lines) {detail}"),
+        });
     }
     if c.stdout == Mode::Exact && expected.stdout != got.stdout {
         v.push(Diff::Bytes {
@@ -247,6 +260,122 @@ pub fn visual_diff(a: &[u8], b: &[u8], tol: u8) -> Option<Vec<u8>> {
     Some(buf.into_inner())
 }
 
+/// Compare two streams of JSON lines value by value. None when they match. Line structure is
+/// strict: same number of lines, same final newline, same blank lines, same whitespace around
+/// each value (so CRLF vs LF differs). Only what is inside a line is compared by value.
+fn jsonl_diff(a: &[u8], b: &[u8], tol: f64) -> Option<String> {
+    let (la, lb): (Vec<&[u8]>, Vec<&[u8]>) = (
+        a.split(|&c| c == b'\n').collect(),
+        b.split(|&c| c == b'\n').collect(),
+    );
+    let ws = |l: &[u8]| {
+        (
+            l.len() - l.trim_ascii_start().len(),
+            l.len() - l.trim_ascii_end().len(),
+        )
+    };
+    for (i, (x, y)) in la.iter().zip(&lb).enumerate() {
+        let n = i + 1;
+        if x == y {
+            continue;
+        }
+        // When the streams have different lengths, the last piece of the shorter one is the
+        // (empty) text after its final newline: report the count, not a bogus "not JSON".
+        if la.len() != lb.len() && (n == la.len() || n == lb.len()) {
+            break;
+        }
+        match (
+            serde_json::from_slice::<serde_json::Value>(x),
+            serde_json::from_slice::<serde_json::Value>(y),
+        ) {
+            (Ok(vx), Ok(vy)) => {
+                if let Some(d) = value_diff(&vx, &vy, tol, "$") {
+                    return Some(format!("line {n}: {d}"));
+                }
+                if ws(x) != ws(y) {
+                    return Some(format!("line {n}: whitespace around the value differs"));
+                }
+            }
+            (Err(_), _) => {
+                return Some(format!(
+                    "line {n}: original line is not JSON: {}",
+                    render(x)
+                ));
+            }
+            (_, Err(_)) => {
+                return Some(format!("line {n}: rewrite line is not JSON: {}", render(y)));
+            }
+        }
+    }
+    (la.len() != lb.len()).then(|| {
+        format!(
+            "original has {} lines, rewrite has {} (the first {} match)",
+            la.len().saturating_sub(1),
+            lb.len().saturating_sub(1),
+            la.len().min(lb.len()).saturating_sub(1)
+        )
+    })
+}
+
+fn value_diff(
+    a: &serde_json::Value,
+    b: &serde_json::Value,
+    tol: f64,
+    path: &str,
+) -> Option<String> {
+    use serde_json::Value::*;
+    match (a, b) {
+        (Number(x), Number(y)) => {
+            let (tx, ty) = (x.to_string(), y.to_string());
+            if tx == ty {
+                return None;
+            }
+            // Integers (no '.', 'e') are compared by their digits, exactly; as soon as either
+            // side is written as a float, both are compared as f64 within the tolerance.
+            let int = |t: &str| !t.contains(['.', 'e', 'E']);
+            if !(int(&tx) && int(&ty)) {
+                let (fx, fy) = (x.as_f64()?, y.as_f64()?);
+                let same_sign = fx.is_sign_negative() == fy.is_sign_negative()
+                    || fx == 0.0 && fy == 0.0 && tol > 0.0;
+                if same_sign && (fx - fy).abs() <= tol * fx.abs().max(fy.abs()).max(1.0) {
+                    return None;
+                }
+            }
+            Some(format!("{path}: original {tx}, rewrite {ty}"))
+        }
+        (Array(x), Array(y)) => {
+            if x.len() != y.len() {
+                return Some(format!(
+                    "{path}: array of {} elements, rewrite {}",
+                    x.len(),
+                    y.len()
+                ));
+            }
+            x.iter()
+                .zip(y)
+                .enumerate()
+                .find_map(|(i, (p, q))| value_diff(p, q, tol, &format!("{path}[{i}]")))
+        }
+        (Object(x), Object(y)) => {
+            for (k, p) in x {
+                match y.get(k) {
+                    None => return Some(format!("{path}.{k}: missing in the rewrite")),
+                    Some(q) => {
+                        if let Some(d) = value_diff(p, q, tol, &format!("{path}.{k}")) {
+                            return Some(d);
+                        }
+                    }
+                }
+            }
+            y.keys()
+                .find(|k| !x.contains_key(*k))
+                .map(|k| format!("{path}.{k}: missing in the original"))
+        }
+        _ if a == b => None,
+        _ => Some(format!("{path}: original {a}, rewrite {b}")),
+    }
+}
+
 /// Index of the first differing byte (or the shorter length).
 pub fn first_difference(a: &[u8], b: &[u8]) -> usize {
     a.iter()
@@ -287,6 +416,7 @@ impl fmt::Display for Diff {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Diff::Output { detail } => write!(f, "    output file  {detail}"),
+            Diff::Stream { stream, detail } => write!(f, "    {stream:<12} {detail}"),
             Diff::Exit {
                 expected,
                 got,
@@ -496,6 +626,65 @@ mod tests {
         // First line: no redundant location.
         let d = compare(&Compare::default(), &o(b"abc", 0), &o(b"abd", 0));
         assert!(!d[0].to_string().contains("line"), "{}", d[0]);
+    }
+
+    #[test]
+    fn jsonl_compares_values_not_bytes() {
+        let c = Compare {
+            stdout: Mode::Jsonl,
+            json_tolerance: 1e-6,
+            ..Compare::default()
+        };
+        // Different spacing and key order, numbers within tolerance: a pass.
+        let a = br#"{"t":1,"pos":[1.0,2.0]}
+{"t":2,"pos":[1.5,2.5]}
+"#;
+        let b = br#"{"pos":[1.0000000001, 2.0], "t":1}
+{"t":2,"pos":[1.5,2.5]}
+"#;
+        assert!(compare(&c, &o(a, 0), &o(b, 0)).is_empty());
+        // The 2nd step diverges in one coordinate: it is named.
+        let bad = br#"{"t":1,"pos":[1.0,2.0]}
+{"t":2,"pos":[1.5,2.6]}
+"#;
+        let d = compare(&c, &o(a, 0), &o(bad, 0));
+        assert!(
+            d[0].to_string()
+                .contains("line 2: $.pos[1]: original 2.5, rewrite 2.6"),
+            "{}",
+            d[0]
+        );
+        // Integers get no tolerance, and a missing step is reported.
+        let d = compare(&c, &o(b"{\"n\":1}\n", 0), &o(b"{\"n\":2}\n", 0));
+        assert!(d[0].to_string().contains("$.n"), "{}", d[0]);
+        let d = compare(&c, &o(b"1\n2\n", 0), &o(b"1\n", 0));
+        assert!(
+            d[0].to_string().contains("2 lines, rewrite has 1"),
+            "{}",
+            d[0]
+        );
+        // Line structure is strict: CRLF, blank lines and a lost final newline are differences.
+        let c0 = Compare {
+            stdout: Mode::Jsonl,
+            ..Compare::default()
+        };
+        for (x, y) in [
+            (&b"{\"a\":1}\n"[..], &b"{\"a\":1}\r\n"[..]),
+            (b"{\"a\":1}\n", b"{\"a\":1}"),
+            (b"{\"a\":1}\n", b"{\"a\":1}\n\n"),
+            (b"{\"a\":1}\n", b"  {\"a\":1}\n"),
+            (
+                b"{\"a\":12345678901234567890123}\n",
+                b"{\"a\":12345678901234567890124}\n",
+            ),
+            (b"{\"a\":-0.0}\n", b"{\"a\":0.0}\n"),
+        ] {
+            assert!(
+                !compare(&c0, &o(x, 0), &o(y, 0)).is_empty(),
+                "{x:?} vs {y:?}"
+            );
+        }
+        assert!(compare(&c0, &o(b"{\"a\":1}\n", 0), &o(b"{\"a\": 1.0}\n", 0)).is_empty());
     }
 
     #[test]

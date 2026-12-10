@@ -364,3 +364,31 @@ fn runaway_output_is_a_recorded_outcome_not_an_out_of_memory() {
         text(&out)
     );
 }
+
+#[test]
+fn jsonl_compares_values_with_a_tolerance() {
+    let p = Proof::new("jsonl", "x", "");
+    let toml = |rewrite: &str, tol: &str| {
+        format!(
+            "[original]\nrun = \"echo '{{\\\"a\\\":[1,2.5]}}'\"\n[rewrite]\nrun = \"{rewrite}\"\n[cases]\ngenerate = {{ kind = \"lines\", count = 2, max_size = 10, seed = 1 }}\n[compare]\nstdout = \"jsonl\"\n{tol}"
+        )
+    };
+    std::fs::write(
+        p.path("tests-decide.toml"),
+        toml(
+            "echo '{\\\"a\\\":[1.0,2.5000001]}'",
+            "json_tolerance = 1e-3\n",
+        ),
+    )
+    .unwrap();
+    assert_eq!(p.code(&["record"]), 0);
+    assert_eq!(p.code(&["check"]), 0);
+    std::fs::write(
+        p.path("tests-decide.toml"),
+        toml("echo '{\\\"a\\\":[1.0,2.6]}'", "json_tolerance = 1e-3\n"),
+    )
+    .unwrap();
+    let out = p.run(&["check", "--show", "1"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(text(&out).contains("$.a[1]"), "{}", text(&out));
+}
