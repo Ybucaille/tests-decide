@@ -113,7 +113,7 @@ fn call(name: &str, cfg_path: &Path, show: usize, msg_args: &Value) -> Result<Va
     let (cfg, root) = load(cfg_path)?;
     match name {
         "record" => {
-            let n = crate::record(&cfg, &root, true, |_, _, _| {})?;
+            let n = crate::record(&cfg, &root, true, true, |_, _, _| {})?;
             Ok(
                 json!({"recorded": n.recorded, "timed_out_on_original": n.timeouts, "unstable_on_rerun": n.unstable}),
             )

@@ -362,7 +362,7 @@ mod tests {
         let toml = "[original]\nrun = \"cat {input}\"\n[rewrite]\nrun = \"cat {input}; if grep -q Z {input}; then echo; fi\"\n[cases]\ninputs = \"corpus/*.txt\"\n";
         std::fs::write(root.join("tests-decide.toml"), toml).unwrap();
         let (cfg, root) = crate::load(&root.join("tests-decide.toml")).unwrap();
-        crate::record(&cfg, &root, false, |_, _, _| {}).unwrap();
+        crate::record(&cfg, &root, false, true, |_, _, _| {}).unwrap();
         let m = minimize(&cfg, &root, None, 2000, 0).unwrap();
         assert_eq!(m.bytes, 1, "{m:?}");
         assert!(m.minimal);

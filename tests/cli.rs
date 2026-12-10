@@ -419,6 +419,7 @@ fn record_warns_when_the_original_is_not_deterministic() {
     .unwrap();
     let out = p.run(&["record"]);
     assert!(text(&out).contains("not deterministic"), "{}", text(&out));
+    assert!(!text(&p.run(&["record", "--no-rerun"])).contains("not deterministic"));
     let stable = Proof::new("stable", "cat {input}", "");
     assert!(!text(&stable.run(&["record"])).contains("not deterministic"));
 }

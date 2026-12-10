@@ -45,6 +45,9 @@ enum Cmd {
         /// Use it in CI and for agents: re-recording cannot loosen the proof.
         #[arg(long)]
         locked: bool,
+        /// Skip the second run of the original on up to 25 cases (the nondeterminism warning).
+        #[arg(long)]
+        no_rerun: bool,
     },
     /// Replay every recorded case on the rewrite and diff everything.
     Check {
@@ -107,10 +110,10 @@ fn real_main() -> Result<ExitCode> {
             );
             Ok(ExitCode::SUCCESS)
         }
-        Cmd::Record { locked } => {
+        Cmd::Record { locked, no_rerun } => {
             let (mut cfg, root) = load(&cli.config)?;
             cfg.jobs = cli.jobs.max(1);
-            let r = record(&cfg, &root, locked, progress)?;
+            let r = record(&cfg, &root, locked, !no_rerun, progress)?;
             end_progress();
             println!(
                 "recorded {} cases from the original into {}",
@@ -216,6 +219,7 @@ pub fn record(
     cfg: &Config,
     root: &Path,
     locked: bool,
+    rerun: bool,
     tick: impl FnMut(&str, usize, usize) + Send,
 ) -> Result<Recorded> {
     if locked {
@@ -257,6 +261,7 @@ pub fn record(
         let ok: Vec<usize> = (0..recs.len())
             .filter(|&i| !recs[i].outcome.timed_out)
             .collect();
+        let ok = if rerun { ok } else { Vec::new() };
         let step = ok.len().div_ceil(STABILITY_SAMPLE).max(1);
         // Variants of one input are stored side by side: shift the pick so that a step that is a
         // multiple of their number does not always land on the same variant.
