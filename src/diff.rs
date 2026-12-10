@@ -284,10 +284,7 @@ fn jsonl_diff(a: &[u8], b: &[u8], tol: f64) -> Option<String> {
         if la.len() != lb.len() && (n == la.len() || n == lb.len()) {
             break;
         }
-        match (
-            serde_json::from_slice::<serde_json::Value>(x),
-            serde_json::from_slice::<serde_json::Value>(y),
-        ) {
+        match (parse_line(x), parse_line(y)) {
             (Ok(vx), Ok(vy)) => {
                 if let Some(d) = value_diff(&vx, &vy, tol, "$") {
                     return Some(format!("line {n}: {d}"));
@@ -296,14 +293,17 @@ fn jsonl_diff(a: &[u8], b: &[u8], tol: f64) -> Option<String> {
                     return Some(format!("line {n}: whitespace around the value differs"));
                 }
             }
-            (Err(_), _) => {
+            (Err(e), _) => {
                 return Some(format!(
-                    "line {n}: original line is not JSON: {}",
+                    "line {n}: original line is not valid JSON ({e}): {}",
                     render(x)
                 ));
             }
-            (_, Err(_)) => {
-                return Some(format!("line {n}: rewrite line is not JSON: {}", render(y)));
+            (_, Err(e)) => {
+                return Some(format!(
+                    "line {n}: rewrite line is not valid JSON ({e}): {}",
+                    render(y)
+                ));
             }
         }
     }
@@ -315,6 +315,60 @@ fn jsonl_diff(a: &[u8], b: &[u8], tol: f64) -> Option<String> {
             la.len().min(lb.len()).saturating_sub(1)
         )
     })
+}
+
+/// Validates that no object repeats a key. `serde_json::Value` silently keeps the last of
+/// two equal keys, which would hide a real difference between the programs.
+struct NoDup;
+
+impl<'de> serde::Deserialize<'de> for NoDup {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, MapAccess, SeqAccess, Visitor};
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = NoDup;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("any JSON value")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<NoDup, A::Error> {
+                let mut seen = std::collections::HashSet::new();
+                while let Some((k, _)) = m.next_entry::<String, NoDup>()? {
+                    if !seen.insert(k.clone()) {
+                        return Err(A::Error::custom(format!("duplicate key {k:?}")));
+                    }
+                }
+                Ok(NoDup)
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut s: A) -> Result<NoDup, A::Error> {
+                while s.next_element::<NoDup>()?.is_some() {}
+                Ok(NoDup)
+            }
+            fn visit_bool<E>(self, _: bool) -> Result<NoDup, E> {
+                Ok(NoDup)
+            }
+            fn visit_unit<E>(self) -> Result<NoDup, E> {
+                Ok(NoDup)
+            }
+            fn visit_str<E>(self, _: &str) -> Result<NoDup, E> {
+                Ok(NoDup)
+            }
+            fn visit_i64<E>(self, _: i64) -> Result<NoDup, E> {
+                Ok(NoDup)
+            }
+            fn visit_u64<E>(self, _: u64) -> Result<NoDup, E> {
+                Ok(NoDup)
+            }
+            fn visit_f64<E>(self, _: f64) -> Result<NoDup, E> {
+                Ok(NoDup)
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
+fn parse_line(l: &[u8]) -> Result<serde_json::Value, serde_json::Error> {
+    serde_json::from_slice::<NoDup>(l)?;
+    serde_json::from_slice(l)
 }
 
 fn value_diff(
@@ -685,6 +739,9 @@ mod tests {
             );
         }
         assert!(compare(&c0, &o(b"{\"a\":1}\n", 0), &o(b"{\"a\": 1.0}\n", 0)).is_empty());
+        // A repeated key is not collapsed to its last value.
+        let d = compare(&c0, &o(b"{\"a\":1,\"a\":2}\n", 0), &o(b"{\"a\":2}\n", 0));
+        assert!(d[0].to_string().contains("duplicate key"), "{}", d[0]);
     }
 
     #[test]
