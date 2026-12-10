@@ -214,6 +214,21 @@ jobs:
           test "$(grep -c "identical 1000 ✓" /tmp/choose.txt)" = 3
           grep -Eq "last .*identical 453 *$" /tmp/choose.txt
           grep -Eq "range .*identical 22 *$" /tmp/choose.txt
+  diffutils:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/diffutils
+          key: diffutils-0.6.0
+      - run: command -v diffutils || cargo install diffutils --locked --version 0.6.0
+      - run: cargo build --release
+      - name: README numbers for uutils diffutils against GNU diffutils
+        run: |
+          PATH=$PWD/target/release:$PATH sh examples/diffutils/run.sh | tee /tmp/dif.txt
+          diff --version | head -1
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest
