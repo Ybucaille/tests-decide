@@ -22,12 +22,20 @@ pub struct Case {
     pub name: String,
     pub sha256: String,
     pub len: u64,
+    /// Text substituted for `{variant}` in the commands (one of `[cases].variants`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
 }
 
 impl Case {
     pub fn label(&self) -> String {
+        let v = self
+            .variant
+            .as_ref()
+            .map(|v| format!(" [{v}]"))
+            .unwrap_or_default();
         format!(
-            "{}  ({} bytes, sha256 {}…)",
+            "{}{v}  ({} bytes, sha256 {}…)",
             self.name,
             self.len,
             &self.sha256[..12]
@@ -84,6 +92,18 @@ pub fn materialize_cases(cfg: &Config, root: &Path) -> Result<Vec<Case>> {
             cases.push(case_for(p, format!("generated #{i} (seed {})", g.seed))?);
         }
     }
+    // Every input is run once per variant: `-n`, `-b`, `-s`... in one config.
+    if !cfg.cases.variants.is_empty() {
+        cases = cases
+            .into_iter()
+            .flat_map(|c| {
+                cfg.cases.variants.iter().map(move |v| Case {
+                    variant: Some(v.clone()),
+                    ..c.clone()
+                })
+            })
+            .collect();
+    }
     Ok(cases)
 }
 
@@ -95,6 +115,7 @@ fn case_for(path: PathBuf, name: String) -> Result<Case> {
         name,
         sha256,
         len,
+        variant: None,
     })
 }
 

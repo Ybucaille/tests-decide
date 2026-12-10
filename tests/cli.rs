@@ -281,3 +281,30 @@ fn mcp_check_says_done_only_when_everything_matches() {
         assert_eq!(body["done"], done, "{body}");
     }
 }
+
+#[test]
+fn variants_run_every_case_once_per_option_set() {
+    let p = Proof::new("variants", "x", "");
+    // Original: wc with options. Rewrite: same, but wrong for -w (prints the line count).
+    let toml = "[original]\nrun = \"wc {variant}\"\nstdin = true\n[rewrite]\nrun = \"if [ '{variant}' = '-w' ]; then wc -l; else wc {variant}; fi\"\nstdin = true\n[cases]\ngenerate = { kind = \"lines\", count = 10, max_size = 200, seed = 2 }\nvariants = [\"-l\", \"-w\", \"-c\"]\n";
+    std::fs::write(p.path("tests-decide.toml"), toml).unwrap();
+    assert_eq!(p.code(&["record"]), 0);
+    let out = p.run(&["check", "--json", "--show", "100"]);
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["total"], 30, "10 cases x 3 variants");
+    let failing: Vec<String> = v["failures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["case"].as_str().unwrap().to_string())
+        .collect();
+    assert!(!failing.is_empty());
+    assert!(failing.iter().all(|c| c.contains("[-w]")), "{failing:?}");
+    // A variants list without {variant} in the commands is a config error.
+    std::fs::write(
+        p.path("tests-decide.toml"),
+        toml.replace("wc {variant}", "wc"),
+    )
+    .unwrap();
+    assert_eq!(p.code(&["record"]), 2);
+}

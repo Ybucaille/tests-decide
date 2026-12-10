@@ -208,7 +208,10 @@ pub fn record(
     if cases.is_empty() {
         bail!("no cases: `inputs` matched no file and nothing was generated");
     }
-    let inputs: Vec<_> = cases.iter().map(|c| c.path.clone()).collect();
+    let inputs: Vec<_> = cases
+        .iter()
+        .map(|c| (c.path.clone(), c.variant.clone()))
+        .collect();
     let tick = std::sync::Mutex::new(tick);
     let outcomes = run::run_all(
         &cfg.original,

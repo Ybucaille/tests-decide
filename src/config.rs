@@ -58,6 +58,10 @@ pub struct Cases {
     /// Glob of input files, relative to the config file.
     pub inputs: Option<String>,
     pub generate: Option<Generate>,
+    /// Run every case once per entry, with `{variant}` replaced by it in `run`. Handy for
+    /// options: `variants = ["-n", "-b", "-s"]` and `run = "cat {variant} {input}"`.
+    #[serde(default)]
+    pub variants: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -209,6 +213,11 @@ impl Config {
                 regex::bytes::Regex::new(&r.pattern)
                     .with_context(|| format!("bad compare.replace pattern {:?}", r.pattern))?,
             );
+        }
+        if !cfg.cases.variants.is_empty()
+            && !(cfg.original.run.contains("{variant}") && cfg.rewrite.run.contains("{variant}"))
+        {
+            bail!("[cases].variants needs `{{variant}}` in both [original].run and [rewrite].run");
         }
         cfg.raw = text;
         cfg.lock_path = path.with_extension("lock");

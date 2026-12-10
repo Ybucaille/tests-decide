@@ -52,7 +52,10 @@ pub fn run_check(
             );
         }
     }
-    let inputs: Vec<_> = recs.iter().map(|r| r.case.path.clone()).collect();
+    let inputs: Vec<_> = recs
+        .iter()
+        .map(|r| (r.case.path.clone(), r.case.variant.clone()))
+        .collect();
     let tick = std::sync::Mutex::new(tick);
     // Compare on the worker as each case finishes: only the (small) diff text is kept.
     let dir = root.join(store::DIR).join("diffs");
@@ -201,7 +204,8 @@ pub fn minimize(
         None => {
             let mut found = None;
             for r in recs.iter().filter(|r| r.case.len as usize >= min_bytes) {
-                let got = run::run(&cfg.rewrite, &r.case.path, root)?;
+                let got =
+                    run::run_variant(&cfg.rewrite, &r.case.path, r.case.variant.as_deref(), root)?;
                 runs += 1;
                 if !diff::compare(&cfg.compare, &r.outcome, &got).is_empty() {
                     found = Some(r);
@@ -227,11 +231,12 @@ pub fn minimize(
     // Scratch files live in an emptied directory that `inputs` globs never see.
     let scratch = TmpDir::new(root.join(store::DIR).join("scratch"))?;
     let cand = scratch.path().join("candidate.bin");
+    let variant = start.case.variant.as_deref();
     let differs = |bytes: &[u8], runs: &mut usize| -> Result<Option<Vec<diff::Diff>>> {
         *runs += 1;
         std::fs::write(&cand, bytes)?;
-        let a = run::run(&cfg.original, &cand, root)?;
-        let b = run::run(&cfg.rewrite, &cand, root)?;
+        let a = run::run_variant(&cfg.original, &cand, variant, root)?;
+        let b = run::run_variant(&cfg.rewrite, &cand, variant, root)?;
         let d = diff::compare(&cfg.compare, &a, &b);
         Ok(if d.is_empty() { None } else { Some(d) })
     };

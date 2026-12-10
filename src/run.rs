@@ -28,7 +28,7 @@ pub struct Outcome {
 /// time), so they always run one at a time.
 pub fn run_all<T: Send>(
     p: &Program,
-    inputs: &[std::path::PathBuf],
+    inputs: &[(std::path::PathBuf, Option<String>)],
     cwd: &Path,
     jobs: usize,
     tick: impl Fn(usize, usize) + Sync,
@@ -53,8 +53,10 @@ pub fn run_all<T: Send>(
             scope.spawn(|| {
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(input) = inputs.get(i) else { break };
-                    let r = run(p, input, cwd).and_then(|o| map(i, o));
+                    let Some((input, variant)) = inputs.get(i) else {
+                        break;
+                    };
+                    let r = run_variant(p, input, variant.as_deref(), cwd).and_then(|o| map(i, o));
                     let failed = r.is_err();
                     *slots[i].lock().unwrap() = Some(r);
                     let mut d = done.lock().unwrap();
@@ -91,10 +93,22 @@ pub fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
+#[cfg(test)]
 pub fn run(p: &Program, input: &Path, cwd: &Path) -> Result<Outcome> {
+    run_variant(p, input, None, cwd)
+}
+
+pub fn run_variant(
+    p: &Program,
+    input: &Path,
+    variant: Option<&str>,
+    cwd: &Path,
+) -> Result<Outcome> {
     let mut cmd = p
         .run
-        .replace("{input}", &sh_quote(&input.to_string_lossy()));
+        .replace("{input}", &sh_quote(&input.to_string_lossy()))
+        // Deliberately not quoted: a variant is a piece of shell, like `-n -b`.
+        .replace("{variant}", variant.unwrap_or(""));
     // One fixed, emptied directory per run: the path is the same on record and check, so a
     // program that prints it still compares equal. Programs that use {output} are always run one at a time by `run_all`.
     let out_dir = if cmd.contains("{output}") {
@@ -280,7 +294,7 @@ mod tests {
             .map(|i| {
                 let f = dir.join(format!("{i}.txt"));
                 std::fs::write(&f, format!("case {i}")).unwrap();
-                f
+                (f, None)
             })
             .collect();
         let outs = run_all(
@@ -306,7 +320,7 @@ mod tests {
             .map(|i| {
                 let f = dir.join(format!("{i}.txt"));
                 std::fs::write(&f, format!("v{i}")).unwrap();
-                f
+                (f, None)
             })
             .collect();
         let p = prog("cat {input} > {output}; cat {output}", false, 5000);
@@ -317,7 +331,7 @@ mod tests {
         }
         // An input that cannot be read as stdin makes `run` fail: the error comes back as is.
         let mut bad = inputs.clone();
-        bad[5] = dir.join("missing.txt");
+        bad[5] = (dir.join("missing.txt"), None);
         let err = run_all(
             &prog("cat", true, 5000),
             &bad,

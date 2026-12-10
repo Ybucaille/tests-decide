@@ -171,6 +171,7 @@ run = "./target/release/mygzip -c {input}"
 [cases]
 inputs = "corpus/**/*"
 generate = { kind = "bytes", count = 5000, max_size = "1MiB", seed = 42 }   # kind: bytes | lines | json
+variants = ["-n", "-b", "-s"]   # optional: run every case once per entry; {variant} in `run` becomes the entry
 
 [compare]
 stdout = "exact"            # exact | ignore
@@ -180,6 +181,8 @@ replace = [{ pattern = "pid \\d+", with = "pid N" }]   # hide what legitimately 
 output = "exact"            # the file the program writes to {output}: exact | image | ignore
 image_tolerance = 0         # output = "image" only: allowed difference per colour channel (0-255)
 ```
+
+**Options.** `variants` runs every case once per entry, with `{variant}` replaced in `run` by the entry as shell text (not quoted: `"-n -b"` is two options). Cases are labelled `name [variant]`, so a failure tells you which option set broke. `{variant}` must appear in both commands. Variants are part of `[cases]`, so they are covered by the lock.
 
 **Programs that write a file** (an image renderer, a compressor, an exporter): put `{output}` in the command. tests-decide replaces it with a path in an emptied scratch directory (the same path on every run), named `output_name` (default `out.bin`, set `output_name = "out.png"` when the tool picks the format from the extension), and compares the file afterwards. With `output = "image"` both files are decoded (PNG, BMP, GIF) and compared pixel by pixel; animated GIFs must have the same number of frames and every frame is compared (`frame 3 of 3: …`), but not the frame delays or loop count, so two PNG encoders that draw the same picture pass, and a real difference is reported at its first pixel: `333 of 333 pixels differ (largest channel delta 248.0 of 255); first at x=0, y=0: original rgba[…], rewrite rgba[…]`. When pixels differ, `check` also writes a PNG for each of the first 50 failing cases (same size, up to 4 megapixels) to `.tests-decide/diffs/` with three panels, **original | difference | rewrite** (matching pixels dimmed, differing pixels red), and prints its path. See [`examples/image-diff/run.sh`](examples/image-diff/run.sh).
 
