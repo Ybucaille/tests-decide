@@ -182,7 +182,7 @@ Both failures come from lines with fewer fields than selected (none at all, for 
 
 ### uutils diffutils against GNU diffutils
 
-[uutils diffutils](https://github.com/uutils/diffutils) 0.6.0 (Rust) against GNU diffutils, 1,000 generated inputs per row, run in the POSIX locale (`LC_ALL=C`, where GNU's messages are plain ASCII). Each input is compared with a modified copy of itself, so every case has a difference to report: its lines reversed with one line appended for `diff`, and one byte appended or prepended for `cmp`. Timestamps in `diff` headers are blanked with `compare.replace` (in both the ISO form and the ctime form). The table gives two references, because the answer depends on the GNU version; each script run prints the reference version and the locale it used. Reproduce it with [`examples/diffutils/run.sh`](examples/diffutils/run.sh).
+[uutils diffutils](https://github.com/uutils/diffutils) 0.6.0, the release on crates.io (Rust; the development branch is newer, see below), against GNU diffutils, 1,000 generated inputs per row, run in the POSIX locale (`LC_ALL=C`, where GNU's messages are plain ASCII). Each input is compared with a modified copy of itself, so every case has a difference to report: its lines reversed with one line appended for `diff`, and one byte appended or prepended for `cmp`. Timestamps in `diff` headers are blanked with `compare.replace` (in both the ISO form and the ctime form). The table gives two references, because the answer depends on the GNU version; each script run prints the reference version and the locale it used. Reproduce it with [`examples/diffutils/run.sh`](examples/diffutils/run.sh).
 
 | GNU | uutils | Identical, GNU 3.10 | Identical, GNU 3.12 |
 |---|---|---|---|
@@ -196,7 +196,7 @@ Both failures come from lines with fewer fields than selected (none at all, for 
 
 What is left once the version and the locale are accounted for (`minimize` shrinks each to a few bytes):
 
-- **A redundant range in normal diffs.** When a hunk adds one line, GNU (3.10 and 3.12 alike) prints `0a1` and uutils prints `0a1,1`.
+- **A redundant range in normal diffs (fixed on uutils main, not yet released).** When a hunk adds one line, GNU (3.10 and 3.12 alike) prints `0a1` and uutils 0.6.0 prints `0a1,1`; uutils `main` (74864b7) prints `0a1` like GNU, as replayed by a colleague thread, so this one is already fixed upstream and I have not rerun it myself.
 - **Which edit script.** On some inputs both tools print a valid but different script (different hunks), in every output format; `-u` and `-c` agree on the same 605 cases.
 
 Two things that look like differences but are not uutils bugs:
