@@ -32,6 +32,8 @@
 - **Reproducible.** Generated inputs come from a fixed seed, recordings are plain JSON lines, and every case is hashed: if an input changes after recording, `check` refuses to run.
 - **Finds real divergences.** On GNU `wc` 9.4 it finds a word-counting bug that upstream fixed in 9.5 ([Results](#results)).
 
+See also [how this differs from snapshot tests, fuzzers and property tests](docs/comparison.md).
+
 ## Install
 
 ```sh
