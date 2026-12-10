@@ -522,6 +522,10 @@ fn videos_are_compared_frame_by_frame() {
         .expect("a png");
     let img = image::open(png.path()).unwrap();
     assert_eq!((img.width(), img.height()), (3 * 64 + 8, 48));
+    let rgba = img.to_rgba8();
+    // The middle panel starts at x = 64 + 4: red where the box was drawn, dimmed elsewhere.
+    assert_eq!(rgba.get_pixel(64 + 4 + 1, 1).0, [255, 0, 0, 255]);
+    assert_ne!(rgba.get_pixel(64 + 4 + 40, 40).0, [255, 0, 0, 255]);
     std::fs::write(
         p.path("tests-decide.toml"),
         toml(gen_("-t 0.5", "-pix_fmt yuv444p -c:v ffv1 -level 1", "r")),
@@ -530,6 +534,7 @@ fn videos_are_compared_frame_by_frame() {
     let out = p.run(&["check", "--show", "1"]);
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert!(text(&out).contains("frame count differs"), "{}", text(&out));
+    assert!(!text(&out).contains("visual diff"), "{}", text(&out));
 }
 
 /// A 2x1 24-bit BMP with the given first pixel (b, g, r) and a black second pixel.

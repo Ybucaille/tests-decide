@@ -257,8 +257,8 @@ pub fn first_diff_png(a: &[u8], b: &[u8], tol: u8) -> Option<Vec<u8>> {
         let (Ok(Some((wa, ha, pa))), Ok(Some((wb, hb, pb)))) = (da.frame(), db.frame()) else {
             break None;
         };
-        if (wa, ha) != (wb, hb) {
-            break None;
+        if (wa, ha) != (wb, hb) || wa * ha > 4_000_000 {
+            break None; // too big for a picture: visual_diff would refuse it
         }
         if pa.iter().zip(&pb).any(|(x, y)| x.abs_diff(*y) > tol) {
             break Some((wa as u32, ha as u32, pa, pb));

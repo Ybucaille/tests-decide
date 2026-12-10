@@ -86,7 +86,13 @@ pub fn run_check(
             let mut lines: Vec<String> = diffs.iter().map(|d| d.to_string()).collect();
             // Cases finish in any order, so allow some spare images; extras are removed below.
             if matches!(cfg.compare.output, OutputMode::Image | OutputMode::Video)
-                && diffs.iter().any(|d| matches!(d, diff::Diff::Output { .. }))
+                && diffs.iter().any(|d| match d {
+                    // A video picture only exists when pixels differ, not when frames are missing.
+                    diff::Diff::Output { detail } => {
+                        cfg.compare.output == OutputMode::Image || detail.contains(" frames differ")
+                    }
+                    _ => false,
+                })
                 && pngs.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4 * MAX_KEPT
                 && let (Some(a), Some(b)) = (&r.outcome.output, &got.output)
                 && let Some(png) = if cfg.compare.output == OutputMode::Video {
