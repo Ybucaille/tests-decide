@@ -37,10 +37,10 @@ See also [how this differs from snapshot tests, fuzzers and property tests](docs
 ## Install
 
 ```sh
-cargo install --locked --git https://github.com/Ybucaille/tests-decide
+cargo install --locked tests-decide
 ```
 
-Once the first release is tagged, prebuilt binaries (Linux x86_64, macOS arm64 and x86_64, checksummed) install with `curl -fsSL https://raw.githubusercontent.com/Ybucaille/tests-decide/main/install.sh | sh`, or `cargo binstall tests-decide`. Building from source requires Rust 1.88 or later. Linux and macOS (both run in CI). Windows builds and has a smoke test in CI; commands run through `sh -c` by default (Git for Windows provides `sh`); set `shell = "cmd"` or `shell = "powershell"` on `[original]` and `[rewrite]` (part of the lock for the original) to run native Windows commands instead (smoke-tested in CI). Limits: with `cmd`, a case path containing `%` or `!` is refused (cmd would expand it); with `powershell`, `-Command` reports only 0 or 1 as exit code, so end your command with `; exit $LASTEXITCODE` if the exact code matters. A timeout kills the whole process tree with `taskkill`. Prebuilt binaries will be attached to tagged releases (none yet); a crates.io release is planned.
+Prebuilt binaries (Linux x86_64, macOS arm64 and x86_64, checksummed) install with `curl -fsSL https://raw.githubusercontent.com/Ybucaille/tests-decide/main/install.sh | sh`, or `cargo binstall tests-decide`. Building from source requires Rust 1.88 or later. Linux and macOS (both run in CI). Windows builds and has a smoke test in CI; commands run through `sh -c` by default (Git for Windows provides `sh`); set `shell = "cmd"` or `shell = "powershell"` on `[original]` and `[rewrite]` (part of the lock for the original) to run native Windows commands instead (smoke-tested in CI). Limits: with `cmd`, a case path containing `%` or `!` is refused (cmd would expand it); with `powershell`, `-Command` reports only 0 or 1 as exit code, so end your command with `; exit $LASTEXITCODE` if the exact code matters. A timeout kills the whole process tree with `taskkill`. Prebuilt binaries are attached to each tagged release.
 
 ## Try it in 60 seconds
 
@@ -361,9 +361,9 @@ That is about 2.5 ms per case sequentially, almost all of it starting `sh` and t
 | | Feature |
 |---|---|
 | ✅ v0.1 | `init`, `record`, `check`; stdout, stderr and exit code, byte for byte; seeded generator; timeouts; CI gate |
-| 🚧 v0.2 (unreleased) | `output = "audio"` (sample by sample, through ffmpeg), `output = "video"` (frame by frame, through ffmpeg, with a visual diff of the first differing frame), `stdout = "jsonl"` with `json_tolerance` (JSON-state traces, see [`examples/float-trace`](examples/float-trace/run.sh)), `{output}`, pixel comparison for PNG, BMP and GIF with a visual diff, lockfile, `compare.replace`, JSON generator, badge, GitHub Action, MCP server, `minimize`, `-j`, `check --json` |
-| 🔜 next | crates.io and a first tagged release (prebuilt binaries are built by `release.yml`) |
-| 🔜 later | a spectrogram diff for audio; a visual diff for videos with differing frame sizes |
+| ✅ v0.2 | `output = "audio"` (sample by sample, through ffmpeg), `output = "video"` (frame by frame, through ffmpeg, with a visual diff of the first differing frame), `stdout = "jsonl"` with `json_tolerance` (JSON-state traces, see [`examples/float-trace`](examples/float-trace/run.sh)), `{output}`, pixel comparison for PNG, BMP and GIF with a visual diff, lockfile, `compare.replace`, JSON generator, badge, GitHub Action, MCP server, `minimize`, `-j`, `check --json` |
+| 🔜 next | a spectrogram diff for audio; more case studies |
+| 🔜 later | a visual diff for videos whose frame sizes differ |
 
 ## Limits
 
