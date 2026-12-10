@@ -1,0 +1,10 @@
+[original]
+run = "python3 original.py"
+stdin = true
+
+[rewrite]
+run = "awk -f rewrite.awk"
+stdin = true
+
+[cases]
+generate = { kind = "lines", count = 300, max_size = "2KiB", seed = 3 }

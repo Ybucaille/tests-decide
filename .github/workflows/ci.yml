@@ -31,6 +31,12 @@ jobs:
           grep -q "reordered keys.*identical 0" /tmp/ft.txt
           grep -q "jsonl, tolerance 1e-9: .*identical 50 ✓" /tmp/ft.txt
           grep -q "0.001 bug.*identical 0" /tmp/ft.txt
+      - name: tutorial replays as written
+        run: |
+          TD=$PWD/target/release/tests-decide sh examples/tutorial/run.sh | tee /tmp/tut.txt
+          grep -q "identical 22" /tmp/tut.txt || grep -q "identical *22" /tmp/tut.txt
+          grep -q "minimal failing input: 1 bytes" /tmp/tut.txt
+          grep -q "identical *300 *✓" /tmp/tut.txt
       - name: minimize shrinks the planted bug to the empty input
         run: |
           cd examples/planted-bug

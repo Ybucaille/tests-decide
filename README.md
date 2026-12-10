@@ -42,6 +42,8 @@ Once the first release is tagged, prebuilt binaries (Linux x86_64, macOS arm64 a
 
 ## Try it in 60 seconds
 
+For a walk-through of a whole rewrite (a failing first attempt, a one-byte minimal case, the fix), see the [tutorial](docs/tutorial.md).
+
 The repository ships a fake port of `cat` with one planted bug: it prints a stray newline on empty input. tests-decide must catch it.
 
 ```sh
