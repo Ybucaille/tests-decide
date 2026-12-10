@@ -89,7 +89,7 @@ Then `tests-decide record` and `tests-decide check`. `check` exits 0 when every 
 
 ## Results
 
-GNU coreutils 9.4 against [uutils coreutils](https://github.com/uutils/coreutils) 0.13, 1,000 generated inputs per command (seed 1, up to 8 KiB each). Reproduce it with [`examples/coreutils/run.sh`](examples/coreutils/run.sh).
+GNU coreutils 9.4 against [uutils coreutils](https://github.com/uutils/coreutils) 0.13, 1,000 generated inputs per command (seed 1, up to 8 KiB each). The full report, with 41 commands and a proof badge for each, is in [`examples/coreutils/REPORT.md`](examples/coreutils/REPORT.md); CI regenerates it and fails if it drifts. Reproduce it with [`examples/coreutils/run.sh`](examples/coreutils/run.sh).
 
 | Command | Inputs | Identical |
 |---|---|---|

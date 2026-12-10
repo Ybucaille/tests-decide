@@ -106,6 +106,23 @@ jobs:
           grep --version | head -1 | grep -q "GNU grep) 3.12"
           test "$(grep -c "identical 1000 ✓" /tmp/rg.txt)" = 8
           grep -Eq "count .*identical 735 *$" /tmp/rg.txt
+  coreutils:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/coreutils
+          key: uutils-0.13.0-v2
+      - run: command -v coreutils || cargo install coreutils --version 0.13.0 --locked --no-default-features --features "cat wc cut base64 tr fold nl tac od sort uniq head tail expand unexpand md5sum sha256sum sha1sum sha512sum b2sum cksum paste seq printf comm join fmt numfmt split sum base32 basenc tsort shuf factor pr dirname basename expr ptx csplit"
+      - run: cargo build --release
+      - name: the committed report matches what is measured now
+        run: |
+          sort --version | head -1 | grep -q "GNU coreutils) 9.4"
+          PATH=$PWD/target/release:$PATH BADGES=$PWD/examples/coreutils/badges sh examples/coreutils/run.sh | tee /tmp/cu.txt
+          sh examples/coreutils/report.sh < /tmp/cu.txt > examples/coreutils/REPORT.md
+          git diff --exit-code examples/coreutils
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest
