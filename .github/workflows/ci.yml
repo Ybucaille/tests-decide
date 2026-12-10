@@ -189,6 +189,22 @@ jobs:
           test "$(grep -c "identical 1000 ✓" /tmp/bat.txt)" = 2
           grep -Eq "show-all .*identical 23 *$" /tmp/bat.txt
           grep -Eq "numbers .*identical 12 *$" /tmp/bat.txt
+  choose-vs-awk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/choose
+          key: choose-1.3.7
+      - run: command -v choose || cargo install choose --locked --version 1.3.7
+      - run: cargo build --release
+      - name: README numbers for choose against awk
+        run: |
+          PATH=$PWD/target/release:$PATH sh examples/choose-vs-awk/run.sh | tee /tmp/choose.txt
+          awk -W version 2>&1 | head -1
+          choose --version
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest
