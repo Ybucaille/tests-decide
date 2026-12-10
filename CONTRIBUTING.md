@@ -9,6 +9,7 @@ cargo build --release
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test            # unit tests plus end-to-end tests that run the real binary
+cargo llvm-cov --summary-only   # CI fails below 80 % of lines (about 90 % today)
 ```
 
 Rust 1.88 or later (edition 2024). CI runs the same on Linux, macOS and Windows, and reproduces the case studies in `examples/` against pinned tools, so the numbers in the README are measured, not typed.

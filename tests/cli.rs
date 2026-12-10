@@ -423,3 +423,43 @@ fn record_warns_when_the_original_is_not_deterministic() {
     let stable = Proof::new("stable", "cat {input}", "");
     assert!(!text(&stable.run(&["record"])).contains("not deterministic"));
 }
+
+#[test]
+fn mcp_record_minimize_and_protocol_errors() {
+    use std::io::Write;
+    let p = Proof::new("mcp-tools", "cat {input}; echo", "");
+    let mut child = Command::new(bin())
+        .arg("mcp")
+        .current_dir(&p.dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    for line in [
+        "not json",
+        r#"[{"jsonrpc":"2.0","id":9,"method":"ping"}]"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"record","arguments":{}}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"minimize","arguments":{"max_runs":50}}}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"nope","arguments":{}}}"#,
+    ] {
+        writeln!(stdin, "{line}").unwrap();
+    }
+    drop(stdin);
+    let out = child.wait_with_output().unwrap();
+    let lines: Vec<serde_json::Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 5, "{lines:?}");
+    assert_eq!(lines[0]["error"]["code"], -32700);
+    assert_eq!(lines[1]["error"]["code"], -32600);
+    let text = |i: usize| lines[i]["result"]["content"][0]["text"].to_string();
+    assert!(text(2).contains("recorded"), "{}", text(2));
+    assert!(
+        text(3).contains("minimal") || text(3).contains("path"),
+        "{}",
+        text(3)
+    );
+    assert_eq!(lines[4]["result"]["isError"], true, "{}", lines[4]);
+}
