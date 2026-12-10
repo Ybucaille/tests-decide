@@ -1,0 +1,38 @@
+name: docs
+# Builds the mdBook site on every push (so it cannot rot). It is published to GitHub Pages only
+# when the repository has Pages set to "GitHub Actions" and the variable PAGES is "true".
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/mdbook
+          key: mdbook-0.5.4
+      - run: command -v mdbook || cargo install mdbook --version 0.5.4 --locked
+      - run: sh docs/book/build.sh
+      - run: test -s target/book/guide.html && grep -q "id=\"results\"" target/book/guide.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: target/book
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && vars.PAGES == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

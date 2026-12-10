@@ -1,0 +1,13 @@
+[book]
+title = "tests-decide"
+description = "Prove a rewrite behaves exactly like the original, black-box and byte for byte."
+language = "en"
+src = "src"
+
+[build]
+build-dir = "../../target/book"
+create-missing = false
+
+[output.html]
+git-repository-url = "https://github.com/Ybucaille/tests-decide"
+edit-url-template = "https://github.com/Ybucaille/tests-decide/edit/main/{path}"

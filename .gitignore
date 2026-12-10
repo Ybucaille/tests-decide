@@ -1,3 +1,4 @@
 /target
 .tests-decide/
 examples/**/tests-decide.lock
+docs/book/src/
