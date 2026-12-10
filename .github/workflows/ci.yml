@@ -34,9 +34,14 @@ jobs:
       - name: tutorial replays as written
         run: |
           TD=$PWD/target/release/tests-decide sh examples/tutorial/run.sh | tee /tmp/tut.txt
-          grep -q "identical 22" /tmp/tut.txt || grep -q "identical *22" /tmp/tut.txt
+          grep -Eq "identical +22 *$" /tmp/tut.txt
           grep -q "minimal failing input: 1 bytes" /tmp/tut.txt
-          grep -q "identical *300 *✓" /tmp/tut.txt
+          grep -q "^  input      A$" /tmp/tut.txt
+          grep -Eq "identical +300 +✓" /tmp/tut.txt
+          # every console line in the tutorial must be what the tool really printed
+          grep -E '^(  (recorded|identical|differing|compared|input)|    (stdout|  )|✗|… and|minimal)' docs/tutorial.md | sed 's/ *$//' | sort -u > /tmp/doc-lines
+          sed 's/ *$//' /tmp/tut.txt | sort -u > /tmp/real-lines
+          comm -23 /tmp/doc-lines /tmp/real-lines | tee /tmp/missing; test ! -s /tmp/missing
       - name: minimize shrinks the planted bug to the empty input
         run: |
           cd examples/planted-bug

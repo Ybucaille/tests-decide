@@ -7,5 +7,5 @@
   }
 }
 END {
-  for (w in count) print count[w], w | "sort -k1,1nr | head -n 3"
+  for (w in count) print count[w], w | "LC_ALL=C sort -k1,1nr -k2,2 | head -n 3"
 }

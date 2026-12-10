@@ -45,6 +45,8 @@ $ tests-decide check --show 1
     stdout       first difference at byte 1 (original 15 bytes, rewrite 13 bytes)
       original  16 c\n15 m\n14 h\n
       rewrite   11 M\n9 T\n9 a\n
+
+… and 277 more (use --show N)
 ```
 
 `check` exits 1, so a CI job or an agent loop stops here. 278 failures are a lot to read, so shrink one:
@@ -69,13 +71,14 @@ $ tests-decide check
   recorded cases        300
   identical             300   ✓
   differing               0
+  compared         stdout, stderr, exit code, byte for byte
 ```
 
 Exit code 0: on these 300 inputs the rewrite is byte-for-byte the same program. `tests-decide badge` turns that into an SVG for your README.
 
 ## 5. Let an agent do steps 3 and 4
 
-Commit `tests-decide.toml` and `tests-decide.lock`, then tell the agent: *run `tests-decide check` after every change and stop only when it exits 0; never edit the `[original]`, `[cases]` or `[compare]` sections or the lock.* The lock makes the second rule checkable: if the proof is edited to get a pass, `check` refuses to run and the change shows up in `git diff`. See [Use it with an agent](agents.md) for a prompt you can paste, and the MCP server for agents that prefer tools to a shell.
+Commit `tests-decide.toml` and `tests-decide.lock`, then tell the agent: *run `tests-decide check` after every change and stop only when it exits 0; never edit the `[original]`, `[cases]` or `[compare]` sections or the lock, and never re-record.* The lock makes the rules checkable: editing the proof makes `check` refuse to run, unless the lock is regenerated too, and that shows up in `git diff`. `record --locked` (used by the GitHub Action and the MCP server) refuses to re-record against a lock that does not match. See [Use it with an agent](agents.md) for a prompt you can paste; agents that prefer tools to a shell can use the MCP server (`tests-decide mcp`, described there).
 
 ## What a pass does not mean
 

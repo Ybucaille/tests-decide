@@ -15,6 +15,7 @@
 - Performance: 10,000 cases record in 9 s and check in 8 s with `-j 4` (README, `examples/bench`).
 - `install.sh` and `cargo binstall` metadata for the prebuilt release binaries.
 - `output = "video"`: compare videos frame by frame through ffmpeg, streaming, with the pixel tolerance of `image_tolerance`.
+- Tutorial (`docs/tutorial.md`) replayed by CI from `examples/tutorial`.
 - `shell = "cmd"` or `"powershell"` on a program: run Windows commands natively, with `{input}` quoted for that shell (default stays `sh -c`).
 - `minimize --min-bytes`, line and column of the first difference, `-j`.
 - Builds on Windows (needs `sh`), smoke-tested in CI together with Linux and macOS.
