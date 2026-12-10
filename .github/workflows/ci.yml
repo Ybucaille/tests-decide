@@ -183,7 +183,10 @@ jobs:
       - name: README numbers for bat against cat
         run: |
           PATH=$PWD/target/release:$PATH sh examples/bat-vs-cat/run.sh | tee /tmp/bat.txt
-          cat --version | head -1
+          cat --version | head -1 | grep -q "GNU coreutils) 9.4"
+          test "$(grep -c "identical 1000 ✓" /tmp/bat.txt)" = 2
+          grep -Eq "show-all .*identical 23 *$" /tmp/bat.txt
+          grep -Eq "numbers .*identical 12 *$" /tmp/bat.txt
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest

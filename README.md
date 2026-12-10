@@ -151,6 +151,19 @@ Only the pattern that can match the empty string differs. `tests-decide minimize
 
 The only difference is `-c` on input with no match: grep prints `0`, ripgrep prints nothing (and exits 1 in both cases).
 
+### bat against cat
+
+[bat](https://github.com/sharkdp/bat) 0.27.0 (Rust) against GNU cat 9.4, 1,000 generated inputs per mode, files given as an argument. bat is not a cat clone: this shows how far `--plain` goes as a drop-in, and where the decorations start. Reproduce it with [`examples/bat-vs-cat/run.sh`](examples/bat-vs-cat/run.sh).
+
+| cat | bat | Inputs | Identical |
+|---|---|---|---|
+| (none) | `--plain` | text lines | **1000 / 1000** ✓ |
+| (none) | `--plain` | random bytes | **1000 / 1000** ✓ |
+| `-A` | `--show-all --plain` | random bytes | 23 / 1000 ✗ |
+| `-n` | `--number --style=numbers` | text lines | 12 / 1000 ✗ |
+
+`--plain` is a byte-exact `cat`, including on binary data. The two flags that format output differ by design, and `minimize` names how: for the single byte `0xC1`, `cat -A` prints `M-A` and bat prints `\xC1`; for the input `t` with no final newline, `cat -n` prints `     1<TAB>t` and bat prints `   1 t` plus a newline it adds.
+
 ### jq against jaq
 
 [jq](https://github.com/jqlang/jq) 1.7.1 (C, Ubuntu 24.04 package) against [jaq](https://github.com/01mf02/jaq) 3.2.0 (Rust), 1,000 generated JSON cases per filter: 999 documents plus the empty file (`kind = "json"`, seed 1, up to about 4 KiB, nested containers, escapes, unicode, numbers from `1e-20` to `1e319`; no whitespace, nesting depth around 6). Reproduce it with [`examples/jq-vs-jaq/run.sh`](examples/jq-vs-jaq/run.sh).
