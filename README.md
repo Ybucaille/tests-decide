@@ -195,7 +195,7 @@ Both failures come from lines with fewer fields than selected (none at all, for 
 
 `minimize` gives a three-byte input for each `diff` mode and a 101-byte one for `cmp`:
 
-- **Which edit script.** For the input `\n\n;` against its reversed copy, GNU prints `0a1`, `2,3d2` and uutils prints `1,3c1,2`; both are valid scripts, but they are not the same bytes, and the unified output differs the same way. Scripts agree on the other 52 % and 40 %.
+- **Which edit script.** For the input `\n\n;` against its reversed copy, GNU prints `0a1`, `2,3d2` and uutils prints `1,3c1,2`; both are valid scripts, but they are not the same bytes, and the unified output differs the same way. The two tools agree on 52 % of the cases (normal) and 60 % (unified).
 - **`diff -c` timestamps.** GNU prints a context header time as `Thu Dec 10 05:15:47 2026`; uutils prints the ISO form that `-u` uses.
 - **`cmp` messages.** When one file ends first, GNU prints `cmp: EOF on other after byte 100, in line 1` and uutils quotes the name: `cmp: EOF on 'other' after byte 100`.
 
@@ -211,7 +211,7 @@ Both failures come from lines with fewer fields than selected (none at all, for 
 | `-mindepth 1 -maxdepth 1` | `--max-depth 1` | **500 / 500** ✓ |
 | `-type f -name '*a*'` | `--type f --glob '*a*'` | 244 / 500 ✗ |
 
-The differing query is the one with a pattern: for a file named `A`, fd lists it and find does not, because fd matches case-insensitively when the pattern is all lowercase (its "smart case"), and `find -name` is always case-sensitive. (fd needs `--hidden --no-ignore` here, so that it does not skip files the way `.gitignore` rules and hidden-file rules tell it to.)
+The differing query is the one with a pattern: for a file named `A`, fd lists it and find does not, because fd matches case-insensitively when the pattern is all lowercase (its "smart case"), and `find -name` is always case-sensitive. (fd is run with `--hidden --no-ignore`, so its default ignore rules do not apply.)
 
 ### jq against jaq
 
