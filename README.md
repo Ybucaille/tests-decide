@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="120" height="120" alt="tests-decide logo: two columns of lines, a diff bar between them, and a green check">
+  <img src="docs/assets/logo.svg" width="120" height="120" alt="tests-decide logo: a toothed terracotta crown around an equals sign">
 </p>
 
 <h1 align="center">tests-decide</h1>
