@@ -44,6 +44,10 @@ jobs:
           grep -E '^(  (recorded|identical|differing|compared|input)|    (stdout|  )|✗|… and|minimal)' docs/tutorial.md | sed 's/ *$//' | sort -u > /tmp/doc-lines
           sed 's/ *$//' /tmp/tut.txt | sort -u > /tmp/real-lines
           comm -23 /tmp/doc-lines /tmp/real-lines | tee /tmp/missing; test ! -s /tmp/missing
+      - name: Python script rewritten in Rust
+        run: |
+          TD=$PWD/target/release/tests-decide sh examples/python-to-rust/run.sh | tee /tmp/p2r.txt
+          grep -Eq "identical +1000 +✓" /tmp/p2r.txt
       - name: minimize shrinks the planted bug to the empty input
         run: |
           cd examples/planted-bug
