@@ -107,7 +107,8 @@ jobs:
           test "$(grep -c "identical 1000 ✓" /tmp/rg.txt)" = 8
           grep -Eq "count .*identical 735 *$" /tmp/rg.txt
   coreutils:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest (26.04) ships uutils as /usr/bin/sort etc.; this needs GNU 9.4.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
