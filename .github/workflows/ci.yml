@@ -93,6 +93,18 @@ jobs:
           sed --version | head -1 | grep -q "sed (GNU sed) 4.9"
           test "$(grep -c "identical 1000 ✓" /tmp/sd.txt)" = 6
           grep -Eq "emptymatch .*identical 318 *$" /tmp/sd.txt
+  rg-vs-grep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get install -y ripgrep || (sudo apt-get update && sudo apt-get install -y ripgrep)
+      - run: cargo build --release
+      - name: README numbers for ripgrep against grep
+        run: |
+          PATH=$PWD/target/release:$PATH sh examples/rg-vs-grep/run.sh | tee /tmp/rg.txt
+          grep --version | head -1
+          rg --version | head -1
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest
