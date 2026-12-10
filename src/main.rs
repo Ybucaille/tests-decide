@@ -149,6 +149,9 @@ fn real_main() -> Result<ExitCode> {
                     m.bytes, m.from_bytes, m.path
                 );
             }
+            if let Some(v) = &m.variant {
+                println!("  variant    {v}");
+            }
             println!("  input      {}", m.input_escaped);
             for d in &m.diffs {
                 println!("{d}");

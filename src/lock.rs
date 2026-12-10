@@ -30,7 +30,7 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// Canonical hash: case name, input hash and what the original did. No absolute paths,
+/// Canonical hash: case name, input hash, variant and what the original did. No absolute paths,
 /// so the same recording hashes the same on every machine.
 fn recordings_hash(root: &Path) -> Result<String> {
     let mut h = Sha256::new();
@@ -38,6 +38,7 @@ fn recordings_hash(root: &Path) -> Result<String> {
         h.update(serde_json::to_vec(&(
             &r.case.name,
             &r.case.sha256,
+            &r.case.variant,
             &r.outcome,
         ))?);
         h.update(b"\n");

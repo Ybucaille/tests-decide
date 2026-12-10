@@ -44,8 +44,19 @@ pub fn run_check(
     let total = recs.len();
     let mut differing = 0;
     let mut failures = Vec::new();
+    let mut hashed = std::collections::HashSet::new();
     for r in &recs {
-        if store::sha256_file(&r.case.path)? != r.case.sha256 {
+        match &r.case.variant {
+            Some(v) if !cfg.cases.variants.contains(v) => {
+                bail!("the recording uses the variant {v:?}, which is not in [cases].variants")
+            }
+            None if !cfg.cases.variants.is_empty() => {
+                bail!("the recording has a case without a variant, but [cases].variants is set")
+            }
+            _ => {}
+        }
+        if hashed.insert(r.case.path.clone()) && store::sha256_file(&r.case.path)? != r.case.sha256
+        {
             bail!(
                 "case {} changed since it was recorded; run `tests-decide record` again",
                 r.case.path.display()
@@ -165,6 +176,8 @@ pub struct Minimized {
     pub path: String,
     pub bytes: usize,
     pub from_bytes: usize,
+    /// The option set (`{variant}`) the failing case used, if any.
+    pub variant: Option<String>,
     /// False when the run budget was used up: the input is smaller but not 1-minimal.
     pub minimal: bool,
     pub runs: usize,
@@ -243,7 +256,7 @@ pub fn minimize(
     if differs(&data, &mut runs)?.is_none() {
         bail!(
             "case {} does not differ when re-run (is the original deterministic?)",
-            start.case.name
+            start.case.label()
         );
     }
     let mut minimal = true;
@@ -295,6 +308,7 @@ pub fn minimize(
         path: out.strip_prefix(root).unwrap_or(&out).display().to_string(),
         bytes: data.len(),
         from_bytes,
+        variant: start.case.variant.clone(),
         minimal,
         runs,
         diffs,

@@ -104,11 +104,12 @@ pub fn run_variant(
     variant: Option<&str>,
     cwd: &Path,
 ) -> Result<Outcome> {
+    // Deliberately not quoted: a variant is a piece of shell, like `-n -b`. It goes in first and
+    // config validation forbids placeholders inside it.
     let mut cmd = p
         .run
-        .replace("{input}", &sh_quote(&input.to_string_lossy()))
-        // Deliberately not quoted: a variant is a piece of shell, like `-n -b`.
-        .replace("{variant}", variant.unwrap_or(""));
+        .replace("{variant}", variant.unwrap_or(""))
+        .replace("{input}", &sh_quote(&input.to_string_lossy()));
     // One fixed, emptied directory per run: the path is the same on record and check, so a
     // program that prints it still compares equal. Programs that use {output} are always run one at a time by `run_all`.
     let out_dir = if cmd.contains("{output}") {

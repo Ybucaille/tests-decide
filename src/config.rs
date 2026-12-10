@@ -214,10 +214,29 @@ impl Config {
                     .with_context(|| format!("bad compare.replace pattern {:?}", r.pattern))?,
             );
         }
+        let uses_variant =
+            cfg.original.run.contains("{variant}") || cfg.rewrite.run.contains("{variant}");
+        if uses_variant != !cfg.cases.variants.is_empty() {
+            bail!(
+                "`{{variant}}` in a command and [cases].variants go together: use both or neither"
+            );
+        }
         if !cfg.cases.variants.is_empty()
             && !(cfg.original.run.contains("{variant}") && cfg.rewrite.run.contains("{variant}"))
         {
             bail!("[cases].variants needs `{{variant}}` in both [original].run and [rewrite].run");
+        }
+        let mut seen = std::collections::HashSet::new();
+        for v in &cfg.cases.variants {
+            if ["{input}", "{output}", "{variant}"]
+                .iter()
+                .any(|t| v.contains(t))
+            {
+                bail!("variant {v:?} must not contain {{input}}, {{output}} or {{variant}}");
+            }
+            if !seen.insert(v) {
+                bail!("variant {v:?} is listed twice");
+            }
         }
         cfg.raw = text;
         cfg.lock_path = path.with_extension("lock");

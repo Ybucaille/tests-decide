@@ -308,3 +308,37 @@ fn variants_run_every_case_once_per_option_set() {
     .unwrap();
     assert_eq!(p.code(&["record"]), 2);
 }
+
+#[test]
+fn variants_are_locked_and_minimize_reports_them() {
+    let p = Proof::new("variants2", "x", "");
+    let toml = "[original]\nrun = \"cat {variant} {input}\"\n[rewrite]\nrun = \"cat {variant} {input}; if [ '{variant}' = '-n' ]; then echo; fi\"\n[cases]\ngenerate = { kind = \"lines\", count = 5, max_size = 100, seed = 3 }\nvariants = [\"-A\", \"-n\"]\n";
+    std::fs::write(p.path("tests-decide.toml"), toml).unwrap();
+    assert_eq!(p.code(&["record"]), 0);
+    let m = p.run(&["minimize"]);
+    assert_eq!(m.status.code(), Some(0), "{}", text(&m));
+    assert!(text(&m).contains("variant    -n"), "{}", text(&m));
+    // Rewriting the variant of a recorded case (shell text!) must be caught by the lock.
+    let rec = p.path(".tests-decide/recordings.jsonl");
+    let data = std::fs::read_to_string(&rec).unwrap();
+    std::fs::write(
+        &rec,
+        data.replace("\"variant\":\"-n\"", "\"variant\":\"-A\""),
+    )
+    .unwrap();
+    assert_eq!(p.code(&["check"]), 2);
+}
+
+#[test]
+fn variant_placeholder_rules() {
+    let p = Proof::new("variants3", "x", "");
+    let base = "[original]\nrun = \"cat {variant} {input}\"\n[rewrite]\nrun = \"cat {variant} {input}\"\n[cases]\ngenerate = { kind = \"lines\", count = 2, max_size = 10, seed = 1 }\n";
+    for bad in [
+        "variants = [\"-n\", \"-n\"]\n",
+        "variants = [\"{output}\"]\n",
+        "",
+    ] {
+        std::fs::write(p.path("tests-decide.toml"), format!("{base}{bad}")).unwrap();
+        assert_eq!(p.code(&["record"]), 2, "{bad}");
+    }
+}
