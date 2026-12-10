@@ -7,6 +7,8 @@ description = "Prove your rewrite behaves exactly like the original. Black-box, 
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Ybucaille/tests-decide"
 readme = "README.md"
+homepage = "https://github.com/Ybucaille/tests-decide"
+include = ["src/**", "tests/**", "README.md", "CHANGELOG.md", "LICENSE-MIT", "LICENSE-APACHE", "Cargo.lock"]
 keywords = ["testing", "differential", "rewrite", "oracle", "agents"]
 categories = ["development-tools::testing", "command-line-utilities"]
 

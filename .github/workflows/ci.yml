@@ -11,6 +11,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - name: the crate packages and builds as it would be published (dry run, nothing is uploaded)
+        run: cargo publish --dry-run --locked --allow-dirty
       - run: sh -n install.sh && cargo metadata --no-deps --format-version 1 >/dev/null
       - name: dogfood (a planted bug must be caught)
         run: |
