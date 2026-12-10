@@ -270,6 +270,7 @@ replace = [{ pattern = "pid \\d+", with = "pid N" }]   # hide what legitimately 
 output = "exact"            # the file the program writes to {output}: exact | image | video | ignore
 json_tolerance = 0         # stdout = "jsonl" only: allowed float difference (absolute or relative), 0 to below 1
 image_tolerance = 0         # output = "image" or "video": allowed difference per colour channel (0-255)
+audio_tolerance = 0         # output = "audio": allowed difference per sample, 0 to below 1 (full scale is 1.0)
 ```
 
 **Options.** `variants` runs every case once per entry, with `{variant}` replaced in `run` by the entry as shell text (not quoted: `"-n -b"` is two options). Cases are labelled `name [variant]`, so a failure tells you which option set broke, and `minimize` prints the variant of the case it shrank. `{variant}` must appear in both commands, and `variants` must be set whenever it does. A variant cannot contain `{input}`, `{output}` or `{variant}`, and each one must be unique. Variants are part of `[cases]` and of every recorded case, so the lock covers them (they are shell text: review changes to them like code). `minimize --case N` counts every input once per variant, in that order.
@@ -279,6 +280,8 @@ image_tolerance = 0         # output = "image" or "video": allowed difference pe
 **Programs that write a file** (an image renderer, a compressor, an exporter): put `{output}` in the command. tests-decide replaces it with a path in an emptied scratch directory (the same path on every run), named `output_name` (default `out.bin`, set `output_name = "out.png"` when the tool picks the format from the extension), and compares the file afterwards. With `output = "image"` both files are decoded (PNG, BMP, GIF) and compared pixel by pixel; animated GIFs must have the same number of frames and every frame is compared (`frame 3 of 3: …`), but not the frame delays or loop count, so two PNG encoders that draw the same picture pass, and a real difference is reported at its first pixel: `333 of 333 pixels differ (largest channel delta 248.0 of 255); first at x=0, y=0: original rgba[…], rewrite rgba[…]`. When pixels differ, `check` also writes a PNG for each of the first 50 failing cases (same size, up to 4 megapixels) to `.tests-decide/diffs/` with three panels, **original | difference | rewrite** (matching pixels dimmed, differing pixels red), and prints its path. See [`examples/image-diff/run.sh`](examples/image-diff/run.sh).
 
 **Videos.** `output = "video"` decodes both files with `ffmpeg` (any version that accepts `-fps_mode` or `-vsync`; checked when the config loads) into 8-bit RGBA frames and compares them as they stream: same frame count, same size for every frame, and every channel (alpha included) within `image_tolerance`. The first difference is named (`3 of 10 frames differ; frame 3: first difference at x=0, y=0 (…)`). A re-encode into another codec or container that keeps the pictures passes. Not compared: timestamps, audio, bit rate, metadata; the first video stream is the one that counts, deeper-than-8-bit samples are reduced to 8, and the colour tags a file carries are applied by ffmpeg when it converts to RGB, so two files that differ only in their tag can differ. A file ffmpeg cannot fully decode (truncated, corrupt) fails the case instead of ending early. There is no time limit on the decoding, and both files are also written to the temporary directory while they are compared.
+
+**Audio.** `output = "audio"` decodes both files with `ffmpeg` (no resampling) into 32-bit float samples and compares them as they stream: same sample rate, same channel count, same length, and every sample within `audio_tolerance` (absolute; 0 means bit for bit, and a lossless re-encode, say WAV to FLAC, passes). The first difference is named with its frame, time and channel. Not compared: container, codec, tags, video; the first audio stream is the one that counts. A lossy re-encode (MP3, AAC) changes samples: use a tolerance, or compare before the lossy step. Like video, it has no time limit and writes both files to the temporary directory while comparing.
 
 | Command | What it does |
 |---|---|
@@ -358,9 +361,9 @@ That is about 2.5 ms per case sequentially, almost all of it starting `sh` and t
 | | Feature |
 |---|---|
 | ✅ v0.1 | `init`, `record`, `check`; stdout, stderr and exit code, byte for byte; seeded generator; timeouts; CI gate |
-| 🚧 v0.2 (unreleased) | `output = "video"` (frame by frame, through ffmpeg, with a visual diff of the first differing frame), `stdout = "jsonl"` with `json_tolerance` (JSON-state traces, see [`examples/float-trace`](examples/float-trace/run.sh)), `{output}`, pixel comparison for PNG, BMP and GIF with a visual diff, lockfile, `compare.replace`, JSON generator, badge, GitHub Action, MCP server, `minimize`, `-j`, `check --json` |
+| 🚧 v0.2 (unreleased) | `output = "audio"` (sample by sample, through ffmpeg), `output = "video"` (frame by frame, through ffmpeg, with a visual diff of the first differing frame), `stdout = "jsonl"` with `json_tolerance` (JSON-state traces, see [`examples/float-trace`](examples/float-trace/run.sh)), `{output}`, pixel comparison for PNG, BMP and GIF with a visual diff, lockfile, `compare.replace`, JSON generator, badge, GitHub Action, MCP server, `minimize`, `-j`, `check --json` |
 | 🔜 next | crates.io and a first tagged release (prebuilt binaries are built by `release.yml`) |
-| 🔜 later | audio comparison |
+| 🔜 later | a spectrogram diff for audio; a visual diff for videos with differing frame sizes |
 
 ## Limits
 

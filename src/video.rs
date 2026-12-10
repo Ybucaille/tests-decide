@@ -42,10 +42,10 @@ pub fn available() -> bool {
 }
 
 /// A scratch file removed on drop. Created exclusively, so a planted file or link is refused.
-struct Scratch(PathBuf);
+pub(crate) struct Scratch(pub(crate) PathBuf);
 
 impl Scratch {
-    fn new(data: &[u8]) -> std::io::Result<Scratch> {
+    pub(crate) fn new(data: &[u8]) -> std::io::Result<Scratch> {
         use std::io::Write;
         static N: AtomicUsize = AtomicUsize::new(0);
         let p = std::env::temp_dir().join(format!(

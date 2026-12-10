@@ -1,3 +1,4 @@
+mod audio;
 mod badge;
 mod check;
 mod config;

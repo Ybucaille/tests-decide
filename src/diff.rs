@@ -109,6 +109,7 @@ fn compare_output(c: &Compare, expected: &Outcome, got: &Outcome) -> Option<Stri
             // Same pixels in different encodings is a pass: that is the point of this mode.
             OutputMode::Image => image_diff(a, b, c.image_tolerance),
             OutputMode::Video => crate::video::diff(a, b, c.image_tolerance),
+            OutputMode::Audio => crate::audio::diff(a, b, c.audio_tolerance),
             _ => Some(bytes_detail(a, b)),
         },
     }
@@ -574,6 +575,7 @@ mod tests {
         // within tolerance: passes
         let t = Compare {
             image_tolerance: 6,
+            audio_tolerance: 0.0,
             ..c
         };
         assert!(compare(&t, &with_out(a), &with_out(b)).is_empty());

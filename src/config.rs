@@ -190,6 +190,10 @@ pub struct Compare {
     /// Only for `output = "image"`: largest allowed difference per colour channel (0-255).
     #[serde(default)]
     pub image_tolerance: u8,
+    /// Only for `output = "audio"`: largest allowed difference per sample, absolute, where full
+    /// scale is 1.0 (0 to below 1). Default 0.
+    #[serde(default)]
+    pub audio_tolerance: f64,
 }
 
 impl Default for Compare {
@@ -202,6 +206,7 @@ impl Default for Compare {
             json_tolerance: 0.0,
             replace: Vec::new(),
             image_tolerance: 0,
+            audio_tolerance: 0.0,
         }
     }
 }
@@ -244,6 +249,8 @@ pub enum OutputMode {
     Image,
     /// Decode both as videos with ffmpeg and compare frame by frame (needs ffmpeg and ffprobe).
     Video,
+    /// Decode both as audio with ffmpeg and compare sample by sample (needs ffmpeg).
+    Audio,
     Ignore,
 }
 
@@ -300,17 +307,28 @@ impl Config {
         }
         cfg.raw = text;
         cfg.lock_path = path.with_extension("lock");
-        if matches!(cfg.compare.output, OutputMode::Image | OutputMode::Video)
-            && !(cfg.original.run.contains("{output}") && cfg.rewrite.run.contains("{output}"))
+        if matches!(
+            cfg.compare.output,
+            OutputMode::Image | OutputMode::Video | OutputMode::Audio
+        ) && !(cfg.original.run.contains("{output}") && cfg.rewrite.run.contains("{output}"))
         {
             bail!(
-                "compare.output = \"image\" or \"video\" needs `{{output}}` in both [original].run and [rewrite].run"
+                "compare.output = \"image\", \"video\" or \"audio\" needs `{{output}}` in both [original].run and [rewrite].run"
             );
         }
         if cfg.compare.image_tolerance > 0
             && !matches!(cfg.compare.output, OutputMode::Image | OutputMode::Video)
         {
             bail!("compare.image_tolerance only applies with output = \"image\" or \"video\"");
+        }
+        if !(0.0..1.0).contains(&cfg.compare.audio_tolerance) {
+            bail!("compare.audio_tolerance must be a number from 0 to below 1");
+        }
+        if cfg.compare.audio_tolerance > 0.0 && cfg.compare.output != OutputMode::Audio {
+            bail!("compare.audio_tolerance only applies with output = \"audio\"");
+        }
+        if cfg.compare.output == OutputMode::Audio && !crate::audio::available() {
+            bail!("compare.output = \"audio\" needs ffmpeg on the PATH");
         }
         if cfg.compare.output == OutputMode::Video && !crate::video::available() {
             bail!("compare.output = \"video\" needs ffmpeg and ffprobe on the PATH");

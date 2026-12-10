@@ -537,6 +537,73 @@ fn videos_are_compared_frame_by_frame() {
     assert!(!text(&out).contains("visual diff"), "{}", text(&out));
 }
 
+#[test]
+fn audio_is_compared_sample_by_sample() {
+    if !have_ffmpeg() {
+        eprintln!("ffmpeg not installed: skipping");
+        return;
+    }
+    let p = Proof::new("audio", "x", "");
+    let gen_ = |src: &str, codec: &str| {
+        format!("ffmpeg -y -v error -nostdin -f lavfi -i {src} {codec} {{output}}")
+    };
+    let tone = "sine=frequency=440:duration=1:sample_rate=16000";
+    let toml = |rewrite: String, extra: &str| {
+        format!(
+            "[original]\nrun = \"{}\"\noutput_name = \"out.wav\"\n[rewrite]\nrun = \"{}\"\noutput_name = \"out.flac\"\n[cases]\ngenerate = {{ kind = \"lines\", count = 2, max_size = 5, seed = 1 }}\n[compare]\noutput = \"audio\"\n{extra}",
+            gen_(tone, "-c:a pcm_s16le"),
+            rewrite
+        )
+    };
+    let write = |s: String| std::fs::write(p.path("tests-decide.toml"), s).unwrap();
+    // The same samples in another codec and container: a pass.
+    write(toml(gen_(tone, "-c:a flac"), ""));
+    assert_eq!(p.code(&["record"]), 0);
+    let out = p.run(&["check"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    // Another pitch: the first differing sample is named.
+    write(toml(
+        gen_(
+            "sine=frequency=441:duration=1:sample_rate=16000",
+            "-c:a flac",
+        ),
+        "",
+    ));
+    let out = p.run(&["check", "--show", "1"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(text(&out).contains("samples differ"), "{}", text(&out));
+    // A different length, a different rate.
+    write(toml(
+        gen_(
+            "sine=frequency=440:duration=0.5:sample_rate=16000",
+            "-c:a flac",
+        ),
+        "",
+    ));
+    let out = p.run(&["check", "--show", "1"]);
+    assert!(text(&out).contains("length differs"), "{}", text(&out));
+    write(toml(
+        gen_(
+            "sine=frequency=440:duration=1:sample_rate=8000",
+            "-c:a flac",
+        ),
+        "",
+    ));
+    let out = p.run(&["check", "--show", "1"]);
+    assert!(text(&out).contains("format differs"), "{}", text(&out));
+    // Slightly quieter: caught exactly, forgiven by a tolerance.
+    let quiet = format!("{} -af volume=0.999", gen_(tone, "-c:a flac"));
+    let quiet = quiet
+        .replace(" -af volume=0.999", "")
+        .replace("-c:a flac", "-af volume=0.999 -c:a flac");
+    write(toml(quiet.clone(), ""));
+    assert_eq!(p.run(&["check"]).status.code(), Some(1));
+    write(toml(quiet, "audio_tolerance = 0.01\n"));
+    assert_eq!(p.code(&["record"]), 0);
+    let out = p.run(&["check"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+}
+
 /// A 2x1 24-bit BMP with the given first pixel (b, g, r) and a black second pixel.
 fn bmp(first: [u8; 3]) -> Vec<u8> {
     let mut v = b"BM".to_vec();

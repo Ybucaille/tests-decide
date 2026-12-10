@@ -183,12 +183,23 @@ pub fn describe(cfg: &Config) -> String {
                 "output image (pixels, tolerance {} per channel)",
                 c.image_tolerance
             )),
+            OutputMode::Audio if c.audio_tolerance == 0.0 => {
+                v.push("output audio (every sample)".into())
+            }
+            OutputMode::Audio => v.push(format!(
+                "output audio (every sample, tolerance {} of full scale)",
+                c.audio_tolerance
+            )),
             OutputMode::Ignore => {}
         }
     }
     if v.is_empty() {
         "nothing (every comparison is set to ignore)".into()
-    } else if matches!(c.output, OutputMode::Image | OutputMode::Video) && has_output {
+    } else if matches!(
+        c.output,
+        OutputMode::Image | OutputMode::Video | OutputMode::Audio
+    ) && has_output
+    {
         v.join(", ")
     } else {
         format!("{}, byte for byte", v.join(", "))
