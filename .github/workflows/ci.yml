@@ -229,6 +229,22 @@ jobs:
         run: |
           PATH=$PWD/target/release:$PATH sh examples/diffutils/run.sh | tee /tmp/dif.txt
           diff --version | head -1
+  fd-vs-find:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/fd
+          key: fd-10.5.2
+      - run: command -v fd || cargo install fd-find --locked --version 10.5.2
+      - run: cargo build --release
+      - name: README numbers for fd against find
+        run: |
+          PATH=$PWD/target/release:$PATH sh examples/fd-vs-find/run.sh | tee /tmp/fd.txt
+          fd --version | grep -qx "fd 10\.5\.2"
+          find --version | head -1
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest
