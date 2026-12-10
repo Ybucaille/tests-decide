@@ -41,12 +41,14 @@ See also [how this differs from snapshot tests, fuzzers and property tests](docs
 # from crates.io (Rust 1.88 or later)
 cargo install --locked tests-decide
 
-# or a prebuilt, checksummed binary (Linux x86_64, macOS arm64 and x86_64)
+# or a prebuilt binary, sha256 checked (Linux x86_64, macOS arm64 and x86_64)
 curl -fsSL https://raw.githubusercontent.com/Ybucaille/tests-decide/main/install.sh | sh
+
+# or, if you use cargo-binstall
 cargo binstall tests-decide
 ```
 
-The binaries are attached to each [release](https://github.com/Ybucaille/tests-decide/releases). Linux and macOS (both run in CI). Windows builds and has a smoke test in CI; commands run through `sh -c` by default (Git for Windows provides `sh`); set `shell = "cmd"` or `shell = "powershell"` on `[original]` and `[rewrite]` (part of the lock for the original) to run native Windows commands instead (smoke-tested in CI). Limits: with `cmd`, a case path containing `%` or `!` is refused (cmd would expand it); with `powershell`, `-Command` reports only 0 or 1 as exit code, so end your command with `; exit $LASTEXITCODE` if the exact code matters. A timeout kills the whole process tree with `taskkill`. Prebuilt binaries are attached to each tagged release.
+The binaries are attached to each [release](https://github.com/Ybucaille/tests-decide/releases). Linux and macOS (both run in CI). Windows builds and has a smoke test in CI; commands run through `sh -c` by default (Git for Windows provides `sh`); set `shell = "cmd"` or `shell = "powershell"` on `[original]` and `[rewrite]` (part of the lock for the original) to run native Windows commands instead (smoke-tested in CI). Limits: with `cmd`, a case path containing `%` or `!` is refused (cmd would expand it); with `powershell`, `-Command` reports only 0 or 1 as exit code, so end your command with `; exit $LASTEXITCODE` if the exact code matters. A timeout kills the whole process tree with `taskkill`.
 
 ## Try it in 60 seconds
 
