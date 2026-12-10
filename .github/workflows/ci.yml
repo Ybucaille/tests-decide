@@ -124,6 +124,24 @@ jobs:
           PATH=$PWD/target/release:$PATH BADGES=$PWD/examples/coreutils/badges sh examples/coreutils/run.sh | tee /tmp/cu.txt
           sh examples/coreutils/report.sh < /tmp/cu.txt > examples/coreutils/REPORT.md
           test -z "$(git status --porcelain examples/coreutils)" || { git status --short examples/coreutils; git diff examples/coreutils | head -40; exit 1; }
+  action:
+    # The composite action itself, as a user would call it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          working-directory: examples/action-demo
+          badge: /tmp/action-badge.svg
+          jobs: "2"
+      - run: grep -q "200/200 identical" /tmp/action-badge.svg
+      - name: the action fails when the rewrite differs
+        id: bad
+        uses: ./
+        continue-on-error: true
+        with:
+          working-directory: examples/planted-bug
+      - run: test "${{ steps.bad.outcome }}" = failure
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest

@@ -232,13 +232,23 @@ In GitHub Actions, `check` also appends a verdict to the job summary (`$GITHUB_S
 `tests-decide badge` turns the last `check` into a flat SVG (`1000/1000 identical` in green, `15/1000 differ` in red). It is generated locally from the report in `.tests-decide/report.json`: no service, nothing to host. Commit it, or let CI publish it:
 
 ```yaml
+- uses: actions/checkout@v4
 - uses: Ybucaille/tests-decide@main
   with:
     working-directory: .
     badge: docs/proof.svg      # then commit or upload this file
 ```
 
-The action installs tests-decide, runs `record --locked` (the original must be available in CI), runs `check`, writes the badge, and fails the job when anything differs. This action is not yet exercised by this repository's CI.
+| Input | Default | Meaning |
+|---|---|---|
+| `working-directory` | `.` | Directory that contains the configuration |
+| `config` | `tests-decide.toml` | Configuration file name inside it |
+| `record` | `true` | Run `record --locked` first; set `false` to check an existing recording (the original need not be installed) |
+| `jobs` | `1` | Cases run in parallel (`-j`) |
+| `show` | `5` | Failing cases printed in full (the job summary keeps the first five) |
+| `badge` | `tests-decide-badge.svg` | SVG proof badge to write; empty to skip |
+
+The action builds tests-decide from the ref you wrote after `uses:` (about a minute on a cold runner), runs `record --locked` (the original must be available in CI, and the committed lock must match the config), runs `check`, writes the badge, and fails the job when anything differs. This repository's CI runs it against a passing and a failing example on every push.
 
 ## Use it with an agent
 

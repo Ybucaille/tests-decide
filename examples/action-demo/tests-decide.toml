@@ -1,0 +1,9 @@
+# Used by this repository's CI to run the GitHub Action itself (uses: ./).
+[original]
+run = "cat {input}"
+
+[rewrite]
+run = "cat {input}"
+
+[cases]
+generate = { kind = "lines", count = 200, max_size = "2KiB", seed = 7 }

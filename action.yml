@@ -10,6 +10,15 @@ inputs:
   badge:
     description: Path of the SVG badge to write (empty to skip)
     default: "tests-decide-badge.svg"
+  config:
+    description: Name of the configuration file inside working-directory
+    default: "tests-decide.toml"
+  jobs:
+    description: How many cases to run in parallel (-j)
+    default: "1"
+  show:
+    description: How many failing cases to print in full
+    default: "5"
   record:
     description: Run `tests-decide record` before `check` (needs the original available in CI)
     default: "true"
@@ -24,10 +33,14 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         RECORD: ${{ inputs.record }}
+        CONFIG: ${{ inputs.config }}
+        JOBS: ${{ inputs.jobs }}
+        SHOW: ${{ inputs.show }}
         BADGE: ${{ inputs.badge }}
       run: |
-        if [ "$RECORD" = "true" ]; then tests-decide record --locked; fi
+        td() { tests-decide -c "$CONFIG" -j "$JOBS" "$@"; }
+        if [ "$RECORD" = "true" ]; then td record --locked; fi
         status=0
-        tests-decide check || status=$?
-        if [ -n "$BADGE" ] && [ "$status" -le 1 ]; then tests-decide badge --out "$BADGE"; fi
+        td check --show "$SHOW" || status=$?
+        if [ -n "$BADGE" ] && [ "$status" -le 1 ]; then td badge --out "$BADGE"; fi
         exit $status
