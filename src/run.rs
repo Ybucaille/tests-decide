@@ -20,7 +20,7 @@ pub struct Outcome {
     #[serde(default)]
     pub timed_out: bool,
     /// The program printed (or wrote) more than `max_output_bytes` and was stopped.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub output_limit: bool,
     /// Content of the `{output}` file; None when the program did not create it.
     #[serde(default, with = "b64_opt")]
@@ -175,7 +175,9 @@ pub fn run_variant(
     ) -> std::thread::JoinHandle<Vec<u8>> {
         std::thread::spawn(move || {
             let mut v = Vec::new();
-            let _ = (&mut pipe).take(limit as u64 + 1).read_to_end(&mut v);
+            let _ = (&mut pipe)
+                .take((limit as u64).saturating_add(1))
+                .read_to_end(&mut v);
             if v.len() > limit {
                 v.truncate(limit);
                 over.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -197,7 +199,7 @@ pub fn run_variant(
         let _ = child.wait();
     };
     let deadline = std::time::Instant::now() + Duration::from_millis(p.timeout_ms);
-    let (exit_code, timed_out, mut output_limit) = loop {
+    let (mut exit_code, mut timed_out, mut output_limit) = loop {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         let slice = left.min(Duration::from_millis(50));
         if let Some(status) = child.wait_timeout(slice)? {
@@ -212,17 +214,32 @@ pub fn run_variant(
             break (None, true, false);
         }
     };
+    // Whatever the shell started and left behind must not keep the pipes (or the output file)
+    // open: stop it before reading the results. ESRCH (nothing left) is harmless.
+    #[cfg(unix)]
+    // SAFETY: plain syscall; the pgid is the child's pid because of process_group(0).
+    unsafe {
+        libc::kill(-(child.id() as i32), libc::SIGKILL)
+    };
     if let Some(t) = stdin_thread {
         let _ = t.join();
     }
     let output = match &out_dir {
         Some(d) => {
             let f = d.0.join(&p.output_name);
-            if std::fs::metadata(&f).is_ok_and(|m| m.len() > limit as u64) {
-                output_limit = true;
-                None
-            } else {
-                std::fs::read(f).ok()
+            // Bounded read: the file may be growing, and a huge one must not fill memory.
+            let mut v = Vec::new();
+            let read = std::fs::File::open(&f).map(|file| {
+                file.take((limit as u64).saturating_add(1))
+                    .read_to_end(&mut v)
+            });
+            match read {
+                Ok(Ok(_)) if v.len() > limit => {
+                    output_limit = true;
+                    None
+                }
+                Ok(Ok(_)) => Some(v),
+                _ => None,
             }
         }
         None => None,
@@ -231,6 +248,11 @@ pub fn run_variant(
     let stderr = t_err.join().unwrap_or_default();
     // Only now are both readers done, so the flag is final.
     output_limit |= over.load(std::sync::atomic::Ordering::Relaxed);
+    if output_limit {
+        // One canonical shape, whichever event came first.
+        exit_code = None;
+        timed_out = false;
+    }
     Ok(Outcome {
         stdout,
         stderr,
@@ -405,6 +427,34 @@ mod tests {
         // Below the limit nothing changes.
         let o = run(&prog("echo ok", false, 5000), Path::new("/dev/null"), &dir).unwrap();
         assert!(!o.output_limit);
+    }
+
+    #[test]
+    fn old_recordings_hash_the_same() {
+        // A recording made before `output_limit` existed must serialize without the field.
+        let o = Outcome {
+            stdout: vec![],
+            stderr: vec![],
+            exit_code: Some(0),
+            timed_out: false,
+            output_limit: false,
+            output: None,
+        };
+        assert!(!serde_json::to_string(&o).unwrap().contains("output_limit"));
+    }
+
+    #[test]
+    fn leftover_background_processes_do_not_hang_the_run() {
+        let dir = std::env::temp_dir();
+        let t = std::time::Instant::now();
+        let o = run(
+            &prog("echo done; sleep 30 &", false, 20_000),
+            Path::new("/dev/null"),
+            &dir,
+        )
+        .unwrap();
+        assert_eq!(o.stdout, b"done\n");
+        assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
     }
 
     #[test]

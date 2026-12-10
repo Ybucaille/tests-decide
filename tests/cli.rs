@@ -348,7 +348,7 @@ fn runaway_output_is_a_recorded_outcome_not_an_out_of_memory() {
     let p = Proof::new("limit", "x", "");
     let toml = |rewrite: &str| {
         format!(
-            "[original]\nrun = \"yes\"\nmax_output_bytes = \"2KiB\"\n[rewrite]\nrun = \"{rewrite}\"\nmax_output_bytes = \"2KiB\"\n[cases]\ngenerate = {{ kind = \"lines\", count = 3, max_size = 10, seed = 1 }}\n"
+            "[original]\nrun = \"yes\"\nmax_output_bytes = \"2KiB\"\n[rewrite]\nrun = \"{rewrite}\"\n[cases]\ngenerate = {{ kind = \"lines\", count = 3, max_size = 10, seed = 1 }}\n"
         )
     };
     std::fs::write(p.path("tests-decide.toml"), toml("yes")).unwrap();

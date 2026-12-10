@@ -44,10 +44,15 @@ pub fn compare(c: &Compare, expected: &Outcome, got: &Outcome) -> Vec<Diff> {
     };
     let (expected, got) = (&expected, &got);
     let mut v = Vec::new();
-    if c.exit_code == Mode::Exact
-        && (expected.exit_code != got.exit_code
-            || expected.timed_out != got.timed_out
-            || expected.output_limit != got.output_limit)
+    // Both programs ran away: how much each got to print before being stopped is a matter of
+    // timing, not behaviour, so the streams are not compared.
+    if expected.output_limit && got.output_limit {
+        return v;
+    }
+    // The limit is a failure of its own, reported even when the exit code is ignored.
+    if expected.output_limit != got.output_limit
+        || (c.exit_code == Mode::Exact
+            && (expected.exit_code != got.exit_code || expected.timed_out != got.timed_out))
     {
         v.push(Diff::Exit {
             expected: expected.exit_code,

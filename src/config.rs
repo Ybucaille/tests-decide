@@ -40,7 +40,8 @@ pub struct Program {
     pub output_name: String,
     /// Stop a program that prints more than this on stdout or stderr (or writes a bigger
     /// `{output}` file), so one runaway case cannot exhaust memory. The case is recorded as
-    /// "output limit exceeded" and must do the same on the rewrite.
+    /// "output limit exceeded" and must do the same on the rewrite. The original's value applies
+    /// to both programs.
     #[serde(default = "default_max_output")]
     pub max_output_bytes: Size,
 }
@@ -247,6 +248,8 @@ impl Config {
                 bail!("variant {v:?} is listed twice");
             }
         }
+        // One limit for both programs, or a truncated stream would differ for no reason.
+        cfg.rewrite.max_output_bytes = cfg.original.max_output_bytes;
         cfg.raw = text;
         cfg.lock_path = path.with_extension("lock");
         if cfg.compare.output == OutputMode::Image
