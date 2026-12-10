@@ -180,6 +180,39 @@ When its output is not a terminal, bat is a byte-exact `cat`, including on binar
 
 Both failures come from lines with fewer fields than selected (none at all, for `$NF`), and `minimize` shrinks them to one byte: on an input holding a single tab, `awk '{print $NF}'` prints the line itself (there are no fields, so `$NF` is `$0`) and `choose -1` prints an empty line; and when a range runs past the last field, awk still prints a separator for each missing field while choose prints only what exists.
 
+### uutils diffutils against GNU diffutils
+
+[uutils diffutils](https://github.com/uutils/diffutils) 0.6.0 (Rust) against GNU diffutils 3.10, 1,000 generated inputs per command. Each input is compared with a changed copy of itself (its lines reversed, or its first or last 100 bytes), so every case has differences to report; timestamps in the headers are blanked with `compare.replace`. Reproduce it with [`examples/diffutils/run.sh`](examples/diffutils/run.sh).
+
+| GNU | uutils | Identical |
+|---|---|---|
+| `diff` (normal) | `diffutils diff` | 518 / 1000 ✗ |
+| `diff -u` | `diffutils diff -u` | 602 / 1000 ✗ |
+| `diff -c` | `diffutils diff -c` | 161 / 1000 ✗ |
+| `diff -q` | `diffutils diff -q` | **1000 / 1000** ✓ |
+| `cmp` | `diffutils cmp` | 261 / 1000 ✗ |
+| `cmp -l` | `diffutils cmp -l` | 261 / 1000 ✗ |
+
+`minimize` gives a three-byte input for each `diff` mode and a 101-byte one for `cmp`:
+
+- **Which edit script.** For the input `\n\n;` against its reversed copy, GNU prints `0a1`, `2,3d2` and uutils prints `1,3c1,2`; both are valid scripts, but they are not the same bytes, and the unified output differs the same way. Scripts agree on the other 52 % and 40 %.
+- **`diff -c` timestamps.** GNU prints a context header time as `Thu Dec 10 05:15:47 2026`; uutils prints the ISO form that `-u` uses.
+- **`cmp` messages.** When one file ends first, GNU prints `cmp: EOF on other after byte 100, in line 1` and uutils quotes the name: `cmp: EOF on 'other' after byte 100`.
+
+### fd against find
+
+[fd](https://github.com/sharkdp/fd) 10.5.2 (Rust) against GNU find 4.9.0, 500 generated directory trees per query (each case is a text file whose lines become file names), output sorted so only the set of paths counts. Reproduce it with [`examples/fd-vs-find/run.sh`](examples/fd-vs-find/run.sh).
+
+| find | fd | Identical |
+|---|---|---|
+| `-type f` | `--type f` | **500 / 500** ✓ |
+| `-mindepth 1 -type d` | `--type d` | **500 / 500** ✓ |
+| `-mindepth 1` | (no filter) | **500 / 500** ✓ |
+| `-mindepth 1 -maxdepth 1` | `--max-depth 1` | **500 / 500** ✓ |
+| `-type f -name '*a*'` | `--type f --glob '*a*'` | 244 / 500 ✗ |
+
+The differing query is the one with a pattern: for a file named `A`, fd lists it and find does not, because fd matches case-insensitively when the pattern is all lowercase (its "smart case"), and `find -name` is always case-sensitive. (fd needs `--hidden --no-ignore` here, so that it does not skip files the way `.gitignore` rules and hidden-file rules tell it to.)
+
 ### jq against jaq
 
 [jq](https://github.com/jqlang/jq) 1.7.1 (C, Ubuntu 24.04 package) against [jaq](https://github.com/01mf02/jaq) 3.2.0 (Rust), 1,000 generated JSON cases per filter: 999 documents plus the empty file (`kind = "json"`, seed 1, up to about 4 KiB, nested containers, escapes, unicode, numbers from `1e-20` to `1e319`; no whitespace, nesting depth around 6). Reproduce it with [`examples/jq-vs-jaq/run.sh`](examples/jq-vs-jaq/run.sh).
