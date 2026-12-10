@@ -408,3 +408,17 @@ fn github_step_summary_is_written_when_asked() {
     let md = std::fs::read_to_string(&file).unwrap();
     assert!(md.contains("tests-decide: ✅ identical"), "{md}");
 }
+
+#[test]
+fn record_warns_when_the_original_is_not_deterministic() {
+    let p = Proof::new("flaky", "cat {input}", "");
+    std::fs::write(
+        p.path("tests-decide.toml"),
+        "[original]\nrun = \"od -An -N8 -tu8 /dev/urandom; cat {input}\"\n[rewrite]\nrun = \"cat {input}\"\n[cases]\ngenerate = { kind = \"lines\", count = 5, max_size = 10, seed = 1 }\n",
+    )
+    .unwrap();
+    let out = p.run(&["record"]);
+    assert!(text(&out).contains("not deterministic"), "{}", text(&out));
+    let stable = Proof::new("stable", "cat {input}", "");
+    assert!(!text(&stable.run(&["record"])).contains("not deterministic"));
+}

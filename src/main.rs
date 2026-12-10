@@ -129,6 +129,14 @@ fn real_main() -> Result<ExitCode> {
                     );
                 }
             }
+            if !r.unstable.is_empty() {
+                println!(
+                    "warning: the original gave a different result when run again on {} of {} sampled cases, e.g.\n  {}\n         it is not deterministic: hide what varies (compare.replace for stdout and stderr) or set that comparison to ignore, then record again",
+                    r.unstable.len(),
+                    r.sampled,
+                    r.unstable[0]
+                );
+            }
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Minimize {
@@ -196,7 +204,13 @@ pub fn load(path: &Path) -> Result<(Config, PathBuf)> {
 pub struct Recorded {
     pub recorded: usize,
     pub timeouts: usize,
+    /// Cases (out of `sampled`) where a second run of the original gave a different result.
+    pub unstable: Vec<String>,
+    pub sampled: usize,
 }
+
+/// How many recorded cases the original is run on a second time to catch nondeterminism.
+const STABILITY_SAMPLE: usize = 25;
 
 pub fn record(
     cfg: &Config,
@@ -233,13 +247,55 @@ pub fn record(
             outcome,
         })
         .collect();
+    // Save first: the check below only warns, and a slow original should not be run twice over.
     store::save(root, &recs)?;
     lock::write(root, &cfg.lock_path, &cfg.raw, recs.len())?;
     // A recording from another run makes the old report meaningless.
     let _ = std::fs::remove_file(root.join(check::REPORT_FILE));
+    // A program that does not repeat itself would fail the proof for reasons no rewrite can fix.
+    let picks: Vec<usize> = {
+        let ok: Vec<usize> = (0..recs.len())
+            .filter(|&i| !recs[i].outcome.timed_out)
+            .collect();
+        let step = ok.len().div_ceil(STABILITY_SAMPLE).max(1);
+        // Variants of one input are stored side by side: shift the pick so that a step that is a
+        // multiple of their number does not always land on the same variant.
+        let nv = cfg.cases.variants.len().max(1);
+        let mut v: Vec<usize> = (0..ok.len().div_ceil(step))
+            .map(|k| (k * step + k % nv).min(ok.len() - 1))
+            .map(|j| ok[j])
+            .collect();
+        v.dedup();
+        v
+    };
+    let again: Vec<_> = picks.iter().map(|&i| inputs[i].clone()).collect();
+    let unstable: Vec<String> = run::run_all(
+        &cfg.original,
+        &again,
+        root,
+        cfg.jobs,
+        |i, n| (tick.lock().unwrap())("re-running the original", i, n),
+        |k, o| {
+            let r = &recs[picks[k]];
+            Ok(diff::compare(&cfg.compare, &r.outcome, &o)
+                .first()
+                .map(|d| {
+                    let text = d
+                        .to_string()
+                        .replace("original", "first run")
+                        .replace("rewrite", "second run");
+                    format!("{}: {}", r.case.label(), text.trim())
+                }))
+        },
+    )?
+    .into_iter()
+    .flatten()
+    .collect();
     Ok(Recorded {
         recorded: recs.len(),
         timeouts,
+        sampled: picks.len(),
+        unstable,
     })
 }
 

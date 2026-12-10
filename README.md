@@ -154,7 +154,7 @@ Structure, strings and types match everywhere. The differences are all about num
 </p>
 
 1. **Cases.** Your own files (`inputs`, a glob) and generated ones (`generate`). Generated cases always include the empty input, a 1-byte input and a max-size input, and lean toward small sizes, where most edge cases live.
-2. **`record`** runs the original on each case through `sh -c`, with `{input}` replaced by the quoted path, or the case piped on stdin with `stdin = true`. It saves stdout, stderr, exit code and timeouts to `.tests-decide/recordings.jsonl`, with the sha256 of each input.
+2. **`record`** runs the original on each case through `sh -c`, with `{input}` replaced by the quoted path, or the case piped on stdin with `stdin = true`. It saves stdout, stderr, exit code and timeouts to `.tests-decide/recordings.jsonl`, with the sha256 of each input. It then runs the original again on up to 25 of the cases and warns if the results differ: a nondeterministic original cannot be proven against.
 3. **`check`** verifies each input is unchanged, runs the rewrite on it, and compares. For each differing case it prints the first differing byte with context (and its line and column when it is past the first line: for a program that prints one line per step, such as an emulator or a simulation, that line is the step where the two diverge), escaping non-printable bytes so binary output stays exact. It exits `0` when everything matches, `1` when something differs and `2` when tests-decide itself cannot run, so it works as a CI gate as is.
 
 ## Configuration

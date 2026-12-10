@@ -114,7 +114,9 @@ fn call(name: &str, cfg_path: &Path, show: usize, msg_args: &Value) -> Result<Va
     match name {
         "record" => {
             let n = crate::record(&cfg, &root, true, |_, _, _| {})?;
-            Ok(json!({"recorded": n.recorded, "timed_out_on_original": n.timeouts}))
+            Ok(
+                json!({"recorded": n.recorded, "timed_out_on_original": n.timeouts, "unstable_on_rerun": n.unstable}),
+            )
         }
         "minimize" => {
             let case = msg_args["case"].as_u64().map(|c| c as usize);

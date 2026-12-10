@@ -11,6 +11,7 @@
 - `max_output_bytes`: a runaway program is stopped and recorded as "output limit exceeded".
 - `stdout = "jsonl"` and `json_tolerance`: compare JSON-lines traces by value, floats within a tolerance.
 - `check` appends a Markdown verdict to `$GITHUB_STEP_SUMMARY` when GitHub Actions provides it (first 5 failing cases, collapsed).
+- `record` runs the original a second time on up to 25 cases and warns when it does not repeat itself (timestamps, PIDs, randomness), before a proof can fail for reasons no rewrite could fix.
 - `minimize --min-bytes`, line and column of the first difference, `-j`.
 - Builds on Windows (needs `sh`), smoke-tested in CI together with Linux and macOS.
 - Case paths are stored relative to the config directory, so a recording can be moved.
