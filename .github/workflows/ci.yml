@@ -253,6 +253,10 @@ jobs:
           diff --version | head -1
           type diff cmp
           PATH=$PWD/target/release:$PATH sh examples/diffutils/run.sh
+          cd /tmp && printf 'a\nb\n' > x1 && printf 'a\nc\n' > x2 && printf 'x\n\n\n' > y1 && : > y2
+          echo "--- GNU diff -c / -u headers"; diff -c x1 x2 | head -3; diff -u x1 x2 | head -2
+          echo "--- uutils diff -c / -u headers"; $GITHUB_WORKSPACE/../../../.cargo/bin/diffutils diff -c x1 x2 | head -3 || ~/.cargo/bin/diffutils diff -c x1 x2 | head -3; ~/.cargo/bin/diffutils diff -u x1 x2 | head -2
+          echo "--- normal script"; printf '\n\n;' > z1; printf ';\nx\n' > z2; diff z1 z2; ~/.cargo/bin/diffutils diff z1 z2
   fd-vs-find:
     runs-on: ubuntu-24.04
     steps:
