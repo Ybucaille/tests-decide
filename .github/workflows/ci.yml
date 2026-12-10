@@ -119,3 +119,9 @@ jobs:
             cfg "$bad"; if $td check; then echo "$sh: a different rewrite was NOT caught"; exit 1; fi
             rm -rf .tests-decide tests-decide.lock
           done
+      - name: a timeout kills the whole tree on Windows
+        shell: bash
+        run: |
+          mkdir /tmp/to && cd /tmp/to
+          printf '[original]\nrun = "ping -n 30 127.0.0.1"\nshell = "cmd"\ntimeout_ms = 500\n[rewrite]\nrun = "ping -n 30 127.0.0.1"\nshell = "cmd"\n[cases]\ngenerate = { kind = "lines", count = 2, max_size = 5, seed = 1 }\n' > tests-decide.toml
+          timeout 60 $GITHUB_WORKSPACE/target/release/tests-decide.exe record

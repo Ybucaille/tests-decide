@@ -38,7 +38,7 @@
 cargo install --locked --git https://github.com/Ybucaille/tests-decide
 ```
 
-Requires Rust 1.88 or later. Linux and macOS (both run in CI). Windows builds and has a smoke test in CI; commands run through `sh -c` by default (Git for Windows provides `sh`); set `shell = "cmd"` or `shell = "powershell"` on `[original]` and `[rewrite]` to run native Windows commands instead (smoke-tested in CI). On Windows a timeout only kills the shell, not what it started. Prebuilt binaries will be attached to tagged releases (none yet); a crates.io release is planned.
+Requires Rust 1.88 or later. Linux and macOS (both run in CI). Windows builds and has a smoke test in CI; commands run through `sh -c` by default (Git for Windows provides `sh`); set `shell = "cmd"` or `shell = "powershell"` on `[original]` and `[rewrite]` (part of the lock for the original) to run native Windows commands instead (smoke-tested in CI). Limits: with `cmd`, a case path containing `%` or `!` is refused (cmd would expand it); with `powershell`, `-Command` reports only 0 or 1 as exit code, so end your command with `; exit $LASTEXITCODE` if the exact code matters. A timeout kills the whole process tree with `taskkill`. Prebuilt binaries will be attached to tagged releases (none yet); a crates.io release is planned.
 
 ## Try it in 60 seconds
 
@@ -154,7 +154,7 @@ Structure, strings and types match everywhere. The differences are all about num
 </p>
 
 1. **Cases.** Your own files (`inputs`, a glob) and generated ones (`generate`). Generated cases always include the empty input, a 1-byte input and a max-size input, and lean toward small sizes, where most edge cases live.
-2. **`record`** runs the original on each case through `sh -c`, with `{input}` replaced by the quoted path, or the case piped on stdin with `stdin = true`. It saves stdout, stderr, exit code and timeouts to `.tests-decide/recordings.jsonl`, with the sha256 of each input. It then runs the original again on up to 25 of the cases and warns if the results differ: a nondeterministic original cannot be proven against.
+2. **`record`** runs the original on each case through a shell (`sh -c` by default, see `shell`), with `{input}` replaced by the quoted path, or the case piped on stdin with `stdin = true`. It saves stdout, stderr, exit code and timeouts to `.tests-decide/recordings.jsonl`, with the sha256 of each input. It then runs the original again on up to 25 of the cases and warns if the results differ: a nondeterministic original cannot be proven against.
 3. **`check`** verifies each input is unchanged, runs the rewrite on it, and compares. For each differing case it prints the first differing byte with context (and its line and column when it is past the first line: for a program that prints one line per step, such as an emulator or a simulation, that line is the step where the two diverge), escaping non-printable bytes so binary output stays exact. It exits `0` when everything matches, `1` when something differs and `2` when tests-decide itself cannot run, so it works as a CI gate as is.
 
 ## Configuration
@@ -163,6 +163,7 @@ Structure, strings and types match everywhere. The differences are all about num
 [original]
 run = "gzip -c {input}"     # shell command; {input} = path of the case
 stdin = false               # true: pipe the case on stdin instead
+shell = "sh"                # sh | cmd | powershell (the shell that runs `run`)
 timeout_ms = 10000          # a timeout is recorded and must happen on the rewrite too
 max_output_bytes = "64MiB"  # a program printing more is stopped; recorded too (memory guard). The original's value applies to both
 

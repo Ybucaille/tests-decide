@@ -1,5 +1,5 @@
 use crate::config::Program;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 #[cfg(unix)]
@@ -142,6 +142,14 @@ pub fn run_variant(
 ) -> Result<Outcome> {
     // Deliberately not quoted: a variant is a piece of shell, like `-n -b`. It goes in first and
     // config validation forbids placeholders inside it.
+    if p.shell == crate::config::Shell::Cmd {
+        // cmd expands %VAR% even inside double quotes: refuse a path it would rewrite.
+        for path in [input.to_string_lossy()] {
+            if path.contains(['%', '!']) {
+                bail!("{path}: shell = \"cmd\" cannot take a path containing % or !");
+            }
+        }
+    }
     let mut cmd = p
         .run
         .replace("{variant}", variant.unwrap_or(""))
@@ -228,7 +236,16 @@ pub fn run_variant(
             libc::kill(-(child.id() as i32), libc::SIGKILL)
         };
         #[cfg(not(unix))]
-        let _ = child.kill(); // Windows: only the shell, not what it started
+        {
+            // Windows: stop the whole tree (the shell and what it started), or a runaway
+            // program keeps the pipes open and the read below never ends.
+            let _ = Command::new("taskkill")
+                .args(["/F", "/T", "/PID", &child.id().to_string()])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            let _ = child.kill();
+        }
         let _ = child.wait();
     };
     let deadline = std::time::Instant::now() + Duration::from_millis(p.timeout_ms);

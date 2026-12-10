@@ -65,7 +65,11 @@ impl Shell {
             Shell::Sh => format!("'{}'", s.replace('\'', r"'\''")),
             // Windows paths cannot contain a double quote.
             Shell::Cmd => format!("\"{s}\""),
-            Shell::Powershell => format!("'{}'", s.replace('\'', "''")),
+            Shell::Powershell => format!(
+                "'{}'",
+                // PowerShell also treats the typographic single quotes as quotes.
+                s.replace(['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'], "''")
+            ),
         }
     }
 }
