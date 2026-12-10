@@ -312,7 +312,7 @@ fn variants_run_every_case_once_per_option_set() {
 #[test]
 fn variants_are_locked_and_minimize_reports_them() {
     let p = Proof::new("variants2", "x", "");
-    let toml = "[original]\nrun = \"cat {variant} {input}\"\n[rewrite]\nrun = \"cat {variant} {input}; if [ '{variant}' = '-n' ]; then echo; fi\"\n[cases]\ngenerate = { kind = \"lines\", count = 5, max_size = 100, seed = 3 }\nvariants = [\"-A\", \"-n\"]\n";
+    let toml = "[original]\nrun = \"cat {variant} {input}\"\n[rewrite]\nrun = \"cat {variant} {input}; if [ '{variant}' = '-n' ]; then echo; fi\"\n[cases]\ngenerate = { kind = \"lines\", count = 5, max_size = 100, seed = 3 }\nvariants = [\"-e\", \"-n\"]\n";
     std::fs::write(p.path("tests-decide.toml"), toml).unwrap();
     assert_eq!(p.code(&["record"]), 0);
     let m = p.run(&["minimize"]);
@@ -323,7 +323,7 @@ fn variants_are_locked_and_minimize_reports_them() {
     let data = std::fs::read_to_string(&rec).unwrap();
     std::fs::write(
         &rec,
-        data.replace("\"variant\":\"-n\"", "\"variant\":\"-A\""),
+        data.replace("\"variant\":\"-n\"", "\"variant\":\"-e\""),
     )
     .unwrap();
     assert_eq!(p.code(&["check"]), 2);
