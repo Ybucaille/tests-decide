@@ -182,34 +182,35 @@ Both failures come from lines with fewer fields than selected (none at all, for 
 
 ### uutils diffutils against GNU diffutils
 
-[uutils diffutils](https://github.com/uutils/diffutils) 0.6.0 (Rust) against GNU diffutils 3.10, 1,000 generated inputs per command. Each input is compared with a changed copy of itself (its lines reversed, or its first or last 100 bytes), so every case has differences to report; timestamps in the headers are blanked with `compare.replace`. Reproduce it with [`examples/diffutils/run.sh`](examples/diffutils/run.sh).
+[uutils diffutils](https://github.com/uutils/diffutils) 0.6.0 (Rust) against GNU diffutils 3.10, 1,000 generated inputs per row. Each input is compared with a modified copy of itself, so every case has a difference to report: its lines reversed with one line appended for `diff`, and one byte appended or prepended for `cmp`. Timestamps in `diff` headers are blanked with `compare.replace`. Reproduce it with [`examples/diffutils/run.sh`](examples/diffutils/run.sh).
 
 | GNU | uutils | Identical |
 |---|---|---|
-| `diff` (normal) | `diffutils diff` | 518 / 1000 ✗ |
-| `diff -u` | `diffutils diff -u` | 602 / 1000 ✗ |
-| `diff -c` | `diffutils diff -c` | 161 / 1000 ✗ |
+| `diff` (normal) | `diffutils diff` | 401 / 1000 ✗ |
+| `diff -u` | `diffutils diff -u` | 605 / 1000 ✗ |
+| `diff -c` | `diffutils diff -c` | 0 / 1000 ✗ |
 | `diff -q` | `diffutils diff -q` | **1000 / 1000** ✓ |
-| `cmp` | `diffutils cmp` | 261 / 1000 ✗ |
-| `cmp -l` | `diffutils cmp -l` | 261 / 1000 ✗ |
+| `cmp` (second file one byte longer) | `diffutils cmp` | 0 / 1000 ✗ |
+| `cmp` (second file starts with another byte) | `diffutils cmp` | 990 / 1000 ✗ |
+| `cmp -l` (same) | `diffutils cmp -l` | 0 / 1000 ✗ |
 
-`minimize` gives a three-byte input for each `diff` mode and a 101-byte one for `cmp`:
+`minimize` gives a three-byte input for the `diff` modes and a one-byte input for `cmp`:
 
-- **Which edit script.** For the input `\n\n;` against its reversed copy, GNU prints `0a1`, `2,3d2` and uutils prints `1,3c1,2`; both are valid scripts, but they are not the same bytes, and the unified output differs the same way. The two tools agree on 52 % of the cases (normal) and 60 % (unified).
-- **`diff -c` timestamps.** GNU prints a context header time as `Thu Dec 10 05:15:47 2026`; uutils prints the ISO form that `-u` uses.
-- **`cmp` messages.** When one file ends first, GNU prints `cmp: EOF on other after byte 100, in line 1` and uutils quotes the name: `cmp: EOF on 'other' after byte 100`.
+- **Which edit script.** For the input `\n\n;` against its reversed copy, GNU prints `0a1`, `2,3d2` and uutils prints `1,3c1,2`; both are valid scripts, but they are not the same bytes, and the unified output differs the same way. The two tools print the same script in 40 % of the cases (normal) and 61 % (unified).
+- **`diff -c` timestamps.** GNU prints a context header time as `Thu Dec 10 05:15:47 2026`; uutils prints the ISO form that `-u` uses. That alone makes every `-c` case differ.
+- **`cmp` messages.** When one file ends first, GNU prints `cmp: EOF on other after byte 100, in line 1` and uutils quotes the name: `cmp: EOF on 'other' after byte 100, in line 1`. That is the only difference in the `cmp` rows: the "differ at byte 1" messages and the `-l` listings agree, and `-l` always ends with such a message because the files have different lengths.
 
 ### fd against find
 
-[fd](https://github.com/sharkdp/fd) 10.5.2 (Rust) against GNU find 4.9.0, 500 generated directory trees per query (each case is a text file whose lines become file names), output sorted so only the set of paths counts. Reproduce it with [`examples/fd-vs-find/run.sh`](examples/fd-vs-find/run.sh).
+[fd](https://github.com/sharkdp/fd) 10.5.2 (Rust) against GNU find 4.9.0, 200 generated directory trees per query (each case is a text file whose first 40 lines become file names, `_` meaning a directory level), output sorted so only the set of paths counts. Reproduce it with [`examples/fd-vs-find/run.sh`](examples/fd-vs-find/run.sh).
 
 | find | fd | Identical |
 |---|---|---|
-| `-type f` | `--type f` | **500 / 500** ✓ |
-| `-mindepth 1 -type d` | `--type d` | **500 / 500** ✓ |
-| `-mindepth 1` | (no filter) | **500 / 500** ✓ |
-| `-mindepth 1 -maxdepth 1` | `--max-depth 1` | **500 / 500** ✓ |
-| `-type f -name '*a*'` | `--type f --glob '*a*'` | 244 / 500 ✗ |
+| `-type f` | `--type f` | **200 / 200** ✓ |
+| `-mindepth 1 -type d` | `--type d` | **200 / 200** ✓ |
+| `-mindepth 1` | (no filter) | **200 / 200** ✓ |
+| `-mindepth 1 -maxdepth 1` | `--max-depth 1` | **200 / 200** ✓ |
+| `-type f -name '*a*'` | `--type f --glob '*a*'` | 71 / 200 ✗ |
 
 The differing query is the one with a pattern: for a file named `A`, fd lists it and find does not, because fd matches case-insensitively when the pattern is all lowercase (its "smart case"), and `find -name` is always case-sensitive. (fd is run with `--hidden --no-ignore`, so its default ignore rules do not apply.)
 

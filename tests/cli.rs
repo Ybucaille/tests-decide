@@ -527,7 +527,7 @@ fn videos_are_compared_frame_by_frame() {
 /// A 2x1 24-bit BMP with the given first pixel (b, g, r) and a black second pixel.
 fn bmp(first: [u8; 3]) -> Vec<u8> {
     let mut v = b"BM".to_vec();
-    v.extend(70u32.to_le_bytes()); // file size
+    v.extend(62u32.to_le_bytes()); // file size
     v.extend([0u8; 4]);
     v.extend(54u32.to_le_bytes()); // pixel data offset
     v.extend(40u32.to_le_bytes()); // DIB header size

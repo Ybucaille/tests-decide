@@ -229,12 +229,13 @@ jobs:
         run: |
           PATH=$PWD/target/release:$PATH sh examples/diffutils/run.sh | tee /tmp/dif.txt
           diff --version | head -1 | grep -q "GNU diffutils) 3.10"
-          grep -Eq "diff-normal .*identical 518 *$" /tmp/dif.txt
-          grep -Eq "diff-unified .*identical 602 *$" /tmp/dif.txt
-          grep -Eq "diff-context .*identical 161 *$" /tmp/dif.txt
+          grep -Eq "diff-normal .*identical 401 *$" /tmp/dif.txt
+          grep -Eq "diff-unified .*identical 605 *$" /tmp/dif.txt
+          grep -Eq "diff-context .*identical 0 *$" /tmp/dif.txt
           grep -Eq "diff-brief .*identical 1000 ✓" /tmp/dif.txt
-          grep -Eq "^cmp  .*identical 261 *$" /tmp/dif.txt
-          grep -Eq "cmp-list .*identical 261 *$" /tmp/dif.txt
+          grep -Eq "^cmp-eof .*identical 0 *$" /tmp/dif.txt
+          grep -Eq "^cmp-byte .*identical 990 *$" /tmp/dif.txt
+          grep -Eq "cmp-list .*identical 0 *$" /tmp/dif.txt
   fd-vs-find:
     runs-on: ubuntu-24.04
     steps:
@@ -251,8 +252,8 @@ jobs:
           PATH=$PWD/target/release:$PATH sh examples/fd-vs-find/run.sh | tee /tmp/fd.txt
           fd --version | grep -qx "fd 10\.5\.2"
           find --version | head -1 | grep -q "GNU findutils) 4.9.0"
-          test "$(grep -c "identical 500 ✓" /tmp/fd.txt)" = 4
-          grep -Eq "byname .*identical 244 *$" /tmp/fd.txt
+          test "$(grep -c "identical 200 ✓" /tmp/fd.txt)" = 4
+          grep -Eq "byname .*identical 71 *$" /tmp/fd.txt
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest

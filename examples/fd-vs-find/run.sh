@@ -1,5 +1,5 @@
 #!/bin/sh
-# fd (a Rust find alternative) against GNU find, on 500 generated directory trees per query.
+# fd (a Rust find alternative) against GNU find, on 200 generated directory trees per query.
 # Each case is a text file; its lines become file names (and subdirectories, when they contain a
 # `/` after cleaning), so the trees are random but reproducible. Output is sorted: only the set of
 # paths is compared. Needs: tests-decide, fd, GNU find.
@@ -9,12 +9,13 @@ TD=${TD:-tests-decide}
 case $TD in */*) TD=$(cd "$(dirname "$TD")" && pwd)/$(basename "$TD") ;; esac
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 cat > "$work/mk.sh" <<'SH'
-# Build tree/ from the lines of $1: up to 40 names, letters and digits only, `_` becomes a directory level.
+# Build tree/ from the lines of $1: up to 40 names; characters other than letters, digits, `_` and `.` become `-`, `_` becomes a directory level.
 rm -rf tree && mkdir tree
-head -n 40 "$1" | tr -c 'A-Za-z0-9_.\n' '-' | sed 's/^\.*//; s/_/\//g; s/^\/*//; s/\/*$//; s/\/\/*/\//g' | while IFS= read -r p; do
+head -n 40 "$1" | tr -c 'A-Za-z0-9_.\n' '-' | sed 's/^\.*//; s/_/\//g; s/^\/*//; s/\/*$//; s/\/\/*/\//g' | while IFS= read -r p || [ -n "$p" ]; do
   [ -n "$p" ] || continue
-  mkdir -p "tree/$(dirname "$p")" 2>/dev/null || continue
-  : > "tree/$p" 2>/dev/null || true
+  case /$p/ in */../*|*/./*) continue ;; esac
+  mkdir -p "tree/$(dirname -- "$p")" 2>/dev/null || continue
+  touch -- "tree/$p" 2>/dev/null || true
 done
 SH
 check() { # name, find expression, fd arguments
@@ -27,7 +28,7 @@ run = "sh orig.sh {input}"
 [rewrite]
 run = "sh rew.sh {input}"
 [cases]
-generate = { kind = "lines", count = 500, max_size = "2KiB", seed = 1 }
+generate = { kind = "lines", count = 200, max_size = "2KiB", seed = 1 }
 TOML
   (cd "$d" && $TD record >/dev/null && printf '%-10s find %-26s fd %-14s ' "$1" "$2" "$3" && $TD check --show 0 | grep -E 'identical' | tr -s ' ' | tr -d '\n'; echo)
 }

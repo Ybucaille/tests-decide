@@ -1,7 +1,8 @@
 #!/bin/sh
 # uutils diffutils (Rust) against GNU diffutils, on 1000 generated inputs per command.
-# Each case is compared with a changed copy of itself (its lines reversed, or its first or last bytes
-# cut off), so every case has differences to report. Timestamps in diff headers are blanked.
+# Each case is compared with a changed copy of itself (a line appended after reversing its lines, a
+# byte appended, or a byte prepended), so every case has a difference to report. Timestamps in
+# diff headers are blanked. The scripts use the fixed file name `other`: run with -j 1 (the default).
 # Needs: tests-decide, `diffutils` (cargo install diffutils --locked --version 0.6.0), GNU diff and cmp.
 set -eu
 export LC_ALL=C
@@ -11,24 +12,29 @@ UU=${UU:-diffutils}
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 check() { # name, input kind, command that writes the second file to `other`, tool and flags
   d="$work/$1"; mkdir -p "$d"
-  printf '%s\n' "$3 \"\$1\" > other" "$4 \"\$1\" other" > "$d/orig.sh"
-  printf '%s\n' "$3 \"\$1\" > other" "$UU $4 \"\$1\" other" > "$d/rew.sh"
-  cat > "$d/tests-decide.toml" <<'TOML'
+  case $3 in
+    rev_x) make='{ tac "$1"; echo x; } > other' ;;
+    append_x) make='{ cat "$1"; printf x; } > other' ;;
+    prepend_z) make='{ printf Z; cat "$1"; } > other' ;;
+  esac
+  printf '%s\n' "$make" "$4 \"\$1\" other" > "$d/orig.sh"
+  printf '%s\n' "$make" "$UU $4 \"\$1\" other" > "$d/rew.sh"
+  cat > "$d/tests-decide.toml" <<TOML
 [original]
 run = "sh orig.sh {input}"
 [rewrite]
 run = "sh rew.sh {input}"
 [cases]
-generate = { kind = "KIND", count = 1000, max_size = "4KiB", seed = 1 }
+generate = { kind = "$2", count = 1000, max_size = "4KiB", seed = 1 }
 [compare]
-replace = [{ pattern = "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d(\\.\\d+)? [+-]\\d{4}", with = "TIMESTAMP" }]
+replace = [{ pattern = "\\\\d{4}-\\\\d\\\\d-\\\\d\\\\d \\\\d\\\\d:\\\\d\\\\d:\\\\d\\\\d(\\\\.\\\\d+)? [+-]\\\\d{4}", with = "TIMESTAMP" }]
 TOML
-  sed -i "s/KIND/$2/" "$d/tests-decide.toml"
   (cd "$d" && $TD record >/dev/null && printf '%-10s %-6s %-12s ' "$1" "$2" "$4" && $TD check --show 0 | grep -E 'identical' | tr -s ' ' | tr -d '\n'; echo)
 }
-check diff-normal lines 'tac' 'diff'
-check diff-unified lines 'tac' 'diff -u'
-check diff-context lines 'tac' 'diff -c'
-check diff-brief lines 'tac' 'diff -q'
-check cmp bytes 'head -c 100' 'cmp'
-check cmp-list bytes 'tail -c 100' 'cmp -l'
+check diff-normal lines 'rev_x' 'diff'
+check diff-unified lines 'rev_x' 'diff -u'
+check diff-context lines 'rev_x' 'diff -c'
+check diff-brief lines 'rev_x' 'diff -q'
+check cmp-eof bytes 'append_x' 'cmp'
+check cmp-byte bytes 'prepend_z' 'cmp'
+check cmp-list bytes 'prepend_z' 'cmp -l'
