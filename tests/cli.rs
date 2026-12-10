@@ -523,3 +523,63 @@ fn videos_are_compared_frame_by_frame() {
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert!(text(&out).contains("frame count differs"), "{}", text(&out));
 }
+
+/// A 2x1 24-bit BMP with the given first pixel (b, g, r) and a black second pixel.
+fn bmp(first: [u8; 3]) -> Vec<u8> {
+    let mut v = b"BM".to_vec();
+    v.extend(70u32.to_le_bytes()); // file size
+    v.extend([0u8; 4]);
+    v.extend(54u32.to_le_bytes()); // pixel data offset
+    v.extend(40u32.to_le_bytes()); // DIB header size
+    v.extend(2i32.to_le_bytes()); // width
+    v.extend(1i32.to_le_bytes()); // height
+    v.extend(1u16.to_le_bytes());
+    v.extend(24u16.to_le_bytes());
+    v.extend([0u8; 24]); // no compression, default sizes and resolution
+    v.extend(first);
+    v.extend([0, 0, 0]);
+    v.extend([0, 0]); // the row is padded to a multiple of 4 bytes
+    v
+}
+
+#[test]
+fn image_differences_get_a_visual_diff_and_tolerance_forgives_small_ones() {
+    let p = Proof::new("image", "x", "");
+    std::fs::write(p.path("a.bmp"), bmp([10, 20, 30])).unwrap();
+    std::fs::write(p.path("b.bmp"), bmp([200, 20, 30])).unwrap();
+    std::fs::write(p.path("c.bmp"), bmp([12, 20, 30])).unwrap();
+    let toml = |rewrite: &str, extra: &str| {
+        format!(
+            "[original]\nrun = \"cat a.bmp > {{output}}\"\noutput_name = \"out.bmp\"\n[rewrite]\nrun = \"cat {rewrite} > {{output}}\"\noutput_name = \"out.bmp\"\n[cases]\ngenerate = {{ kind = \"lines\", count = 3, max_size = 5, seed = 1 }}\n[compare]\noutput = \"image\"\n{extra}"
+        )
+    };
+    std::fs::write(p.path("tests-decide.toml"), toml("b.bmp", "")).unwrap();
+    assert_eq!(p.code(&["record"]), 0);
+    let out = p.run(&["check", "--show", "1"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(
+        text(&out).contains("1 of 2 pixels differ"),
+        "{}",
+        text(&out)
+    );
+    assert!(text(&out).contains("visual diff"), "{}", text(&out));
+    assert!(
+        std::fs::read_dir(p.path(".tests-decide/diffs"))
+            .unwrap()
+            .any(|e| e.unwrap().path().extension().is_some_and(|x| x == "png"))
+    );
+    // A difference of 2 per channel passes with a tolerance of 2, and the summary says so.
+    std::fs::write(
+        p.path("tests-decide.toml"),
+        toml("c.bmp", "image_tolerance = 2\n"),
+    )
+    .unwrap();
+    assert_eq!(p.code(&["record"]), 0);
+    let out = p.run(&["check"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(
+        text(&out).contains("tolerance 2 per channel"),
+        "{}",
+        text(&out)
+    );
+}
