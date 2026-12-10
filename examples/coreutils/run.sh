@@ -5,6 +5,8 @@
 # Needs: tests-decide and uutils' multicall binary on PATH as `coreutils`
 #   cargo install coreutils --version 0.13.0 --locked --no-default-features --features "cat wc cut base64 tr fold nl tac od sort uniq head tail expand unexpand md5sum sha256sum cksum paste"
 set -eu
+# Counts and sort orders depend on the locale: fix it, so the numbers are the same everywhere.
+export LC_ALL=C
 TD=${TD:-tests-decide}
 UU=${UU:-coreutils}
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
