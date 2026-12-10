@@ -169,6 +169,21 @@ jobs:
       - run: sudo apt-get install -y ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: line coverage must stay above 80 %
         run: cargo llvm-cov --fail-under-lines 80 --summary-only
+  bat-vs-cat:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/bat
+          key: bat-0.27.0
+      - run: command -v bat || cargo install bat --locked --version 0.27.0
+      - run: cargo build --release
+      - name: README numbers for bat against cat
+        run: |
+          PATH=$PWD/target/release:$PATH sh examples/bat-vs-cat/run.sh | tee /tmp/bat.txt
+          cat --version | head -1
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest
