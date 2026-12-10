@@ -7,6 +7,11 @@
 - `compare.replace`: regex filters for output that legitimately varies.
 - `kind = "json"` case generator.
 - `badge`, the GitHub Action, `mcp` (record, minimize, check), `minimize`, `check --json`, `-j`.
+- `[cases].variants`: run every case once per option set (`{variant}`), locked per case.
+- `max_output_bytes`: a runaway program is stopped and recorded as "output limit exceeded".
+- `minimize --min-bytes`, line and column of the first difference, `-j`.
+- Builds on Windows (needs `sh`), smoke-tested in CI together with Linux and macOS.
+- Case paths are stored relative to the config directory, so a recording can be moved.
 - Output files and images are compared as soon as each case finishes, so memory stays flat with `-j`.
 
 ## 0.1.0

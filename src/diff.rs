@@ -313,9 +313,23 @@ impl fmt::Display for Diff {
                     let post = if end < v.len() { "…" } else { "" };
                     format!("{pre}{}{post}", render(&v[from.min(v.len())..end]))
                 };
+                // For line-oriented output (one line per step of an emulator, a simulation...)
+                // the line number is the step where the two programs diverge.
+                let prefix = &expected[..at.min(expected.len())];
+                let line = prefix.iter().filter(|&&b| b == b'\n').count() + 1;
+                let place = if line > 1 {
+                    let col = at
+                        - prefix
+                            .iter()
+                            .rposition(|&b| b == b'\n')
+                            .map_or(0, |i| i + 1);
+                    format!(" (line {line}, column {col})")
+                } else {
+                    String::new()
+                };
                 writeln!(
                     f,
-                    "    {stream:<12} first difference at byte {at} (original {} bytes, rewrite {} bytes)",
+                    "    {stream:<12} first difference at byte {at}{place} (original {} bytes, rewrite {} bytes)",
                     expected.len(),
                     got.len()
                 )?;
@@ -468,6 +482,20 @@ mod tests {
         let d = compare(&Compare::default(), &o(b"hello\n", 0), &o(b"hello", 0));
         assert_eq!(d.len(), 1);
         assert!(d[0].to_string().contains("first difference at byte 5"));
+    }
+
+    #[test]
+    fn the_line_of_the_first_difference_is_named() {
+        let d = compare(
+            &Compare::default(),
+            &o(b"step 1\nstep 2\nstep 3\n", 0),
+            &o(b"step 1\nstep 2\nstep X\n", 0),
+        );
+        let s = d[0].to_string();
+        assert!(s.contains("line 3, column 5"), "{s}");
+        // First line: no redundant location.
+        let d = compare(&Compare::default(), &o(b"abc", 0), &o(b"abd", 0));
+        assert!(!d[0].to_string().contains("line"), "{}", d[0]);
     }
 
     #[test]
