@@ -11,11 +11,11 @@ case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) target=x86_64-unknown-linux-gnu ;;
   Darwin-arm64) target=aarch64-apple-darwin ;;
   Darwin-x86_64) target=x86_64-apple-darwin ;;
-  *) echo "no prebuilt binary for $(uname -s) $(uname -m): use cargo install --locked --git https://github.com/$repo" >&2; exit 1 ;;
+  *) echo "no prebuilt binary for $(uname -s) $(uname -m): use cargo install --locked tests-decide" >&2; exit 1 ;;
 esac
 if [ -z "$version" ]; then
   version=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
-  [ -n "$version" ] || { echo "no release found for $repo yet: use cargo install --locked --git https://github.com/$repo" >&2; exit 1; }
+  [ -n "$version" ] || { echo "no release found for $repo yet: use cargo install --locked tests-decide" >&2; exit 1; }
 fi
 name=tests-decide-$version-$target
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT

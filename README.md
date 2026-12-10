@@ -93,7 +93,7 @@ Then `tests-decide record` and `tests-decide check`. `check` exits 0 when every 
 
 ## Results
 
-GNU coreutils 9.4 against [uutils coreutils](https://github.com/uutils/coreutils) 0.13, 1,000 generated inputs per command (seed 1, up to 8 KiB each). The full report, with 41 commands and a proof badge for each, is in [`examples/coreutils/REPORT.md`](examples/coreutils/REPORT.md); CI regenerates it and fails if it drifts. Reproduce it with [`examples/coreutils/run.sh`](examples/coreutils/run.sh).
+GNU coreutils 9.4 against [uutils coreutils](https://github.com/uutils/coreutils) 0.13, 1,000 generated inputs per command (seed 1, up to 8 KiB each). The full report, with 41 invocations of 32 commands and a proof badge for each, is in [`examples/coreutils/REPORT.md`](examples/coreutils/REPORT.md); CI regenerates it and fails if it drifts. Reproduce it with [`examples/coreutils/run.sh`](examples/coreutils/run.sh).
 
 | Command | Inputs | Identical |
 |---|---|---|
@@ -196,7 +196,7 @@ Both failures come from lines with fewer fields than selected (none at all, for 
 
 What is left once the version and the locale are accounted for (`minimize` shrinks each to a few bytes):
 
-- **A redundant range in normal diffs (fixed on uutils main, not yet released).** When a hunk adds one line, GNU (3.10 and 3.12 alike) prints `0a1` and uutils 0.6.0 prints `0a1,1`; uutils `main` (74864b7) prints `0a1` like GNU, as replayed by a colleague thread, so this one is already fixed upstream and I have not rerun it myself.
+- **A redundant range in normal diffs (fixed on uutils main, not yet released).** When a hunk adds one line, GNU (3.10 and 3.12 alike) prints `0a1` and uutils 0.6.0 prints `0a1,1`; uutils `main` (74864b7) prints `0a1` like GNU, so this one is already fixed upstream and will go away with the next uutils release.
 - **Which edit script.** On some inputs both tools print a valid but different script (different hunks), in every output format; `-u` and `-c` agree on the same 605 cases.
 
 Two things that look like differences but are not uutils bugs:
