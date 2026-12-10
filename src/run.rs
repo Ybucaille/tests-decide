@@ -144,10 +144,9 @@ pub fn run_variant(
     // config validation forbids placeholders inside it.
     if p.shell == crate::config::Shell::Cmd {
         // cmd expands %VAR% even inside double quotes: refuse a path it would rewrite.
-        for path in [input.to_string_lossy()] {
-            if path.contains(['%', '!']) {
-                bail!("{path}: shell = \"cmd\" cannot take a path containing % or !");
-            }
+        let path = input.to_string_lossy();
+        if path.contains(['%', '!']) {
+            bail!("{path}: shell = \"cmd\" cannot take a path containing % or !");
         }
     }
     let mut cmd = p
