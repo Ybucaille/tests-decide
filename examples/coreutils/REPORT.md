@@ -44,13 +44,13 @@
 | ![factor](badges/factor.svg) | `factor` | 231 / 1000 |
 | ![numfmt](badges/numfmt.svg) | `numfmt --to=iec` | 882 / 1000 |
 | ![seq](badges/seq.svg) | `seq 1 $(wc -l < {input})` | 1000 / 1000 ✓ |
-| ![printf](badges/printf.svg) | `printf '%08.3f|%x|%o\n' $(wc -c < {input}) $(wc -c < {input}) $(wc -c < {input})` | 1000 / 1000 ✓ |
+| ![printf](badges/printf.svg) | `printf '%08.3f\|%x\|%o\n' $(wc -c < {input}) $(wc -c < {input}) $(wc -c < {input})` | 1000 / 1000 ✓ |
 
 ## Differences found
 
 Each was shrunk with `tests-decide minimize --min-bytes 1`.
 
-- **`wc FILE`**: GNU 9.4 does not count a non-printable byte as part of a word; uutils does. GNU bug, fixed in 9.5.
+- **`wc FILE`**: GNU 9.4 does not count a non-printable byte as part of a word; uutils does. GNU bug, fixed in coreutils 9.5 (see the README for the NEWS entry).
 - **`fmt -w 30`**: for the input `t`, newline, `d`, tab, `l`, GNU prints `t d`, tab, two spaces, `l`; uutils prints `t d`, tab, `l`.
 - **`join`** (a file with itself): for the input `!` followed by one blank, GNU prints `!` and two blanks; uutils prints `!`. The trailing blank is handled differently.
-- **`factor`, `numfmt`**: the error for an invalid number quotes a single backslash differently: GNU escapes it (`\\` inside the quotes), uutils prints it as is.
+- **`factor`, `numfmt`**: the error for an invalid number quotes special characters differently (a lone backslash and a single quote both differ). The shrunk example is a lone backslash: GNU prints it escaped inside the quotes, uutils as is. Not every failing case was analysed.

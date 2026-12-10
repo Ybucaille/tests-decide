@@ -123,7 +123,7 @@ jobs:
           sort --version | head -1 | grep -q "GNU coreutils) 9.4"
           PATH=$PWD/target/release:$PATH BADGES=$PWD/examples/coreutils/badges sh examples/coreutils/run.sh | tee /tmp/cu.txt
           sh examples/coreutils/report.sh < /tmp/cu.txt > examples/coreutils/REPORT.md
-          git diff --exit-code examples/coreutils
+          test -z "$(git status --porcelain examples/coreutils)" || { git status --short examples/coreutils; git diff examples/coreutils | head -40; exit 1; }
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest

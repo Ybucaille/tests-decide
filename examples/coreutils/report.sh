@@ -12,7 +12,8 @@ BEGIN {
   name = $1; sub(/:$/, "", name)
   line = $0; sub(/^[^:]*: /, "", line)
   n = match(line, / +identical [0-9]+/)
-  cmd = substr(line, 1, n - 1); gsub(/ +$/, "", cmd)
+  if (!n) { print "bad line: " $0 > "/dev/stderr"; exit 1 }
+  cmd = substr(line, 1, n - 1); gsub(/ +$/, "", cmd); gsub(/\|/, "\\|", cmd)
   split(substr(line, n), f, " "); same = f[2]
   mark = (same == 1000) ? " ✓" : ""
   printf "| ![%s](badges/%s.svg) | `%s` | %s / 1000%s |\n", name, name, cmd, same, mark
@@ -20,8 +21,8 @@ BEGIN {
 END {
   print "\n## Differences found\n"
   print "Each was shrunk with `tests-decide minimize --min-bytes 1`.\n"
-  print "- **`wc FILE`**: GNU 9.4 does not count a non-printable byte as part of a word; uutils does. GNU bug, fixed in 9.5."
+  print "- **`wc FILE`**: GNU 9.4 does not count a non-printable byte as part of a word; uutils does. GNU bug, fixed in coreutils 9.5 (see the README for the NEWS entry)."
   print "- **`fmt -w 30`**: for the input `t`, newline, `d`, tab, `l`, GNU prints `t d`, tab, two spaces, `l`; uutils prints `t d`, tab, `l`."
   print "- **`join`** (a file with itself): for the input `!` followed by one blank, GNU prints `!` and two blanks; uutils prints `!`. The trailing blank is handled differently."
-  print "- **`factor`, `numfmt`**: the error for an invalid number quotes a single backslash differently: GNU escapes it (`\\\\` inside the quotes), uutils prints it as is."
+  print "- **`factor`, `numfmt`**: the error for an invalid number quotes special characters differently (a lone backslash and a single quote both differ). The shrunk example is a lone backslash: GNU prints it escaped inside the quotes, uutils as is. Not every failing case was analysed."
 }'

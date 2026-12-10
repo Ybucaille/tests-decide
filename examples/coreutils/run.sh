@@ -3,7 +3,7 @@
 # A command may contain `@UU@ ` where the uutils binary goes (default: at the start).
 # Set BADGES=dir to also write one proof badge (SVG) per command there.
 # Needs: tests-decide and uutils' multicall binary on PATH as `coreutils`
-#   cargo install coreutils --version 0.13.0 --locked --no-default-features --features "cat wc cut base64 tr fold nl tac od sort uniq head tail expand unexpand md5sum sha256sum cksum paste"
+#   cargo install coreutils --version 0.13.0 --locked --no-default-features --features "cat wc cut base64 tr fold nl tac od sort uniq head tail expand unexpand md5sum sha256sum sha1sum sha512sum b2sum cksum paste seq printf comm join fmt numfmt split sum base32 basenc tsort shuf factor pr dirname basename expr ptx csplit"
 set -eu
 # Counts and sort orders depend on the locale: fix it, so the numbers are the same everywhere.
 export LC_ALL=C
