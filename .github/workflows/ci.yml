@@ -103,8 +103,9 @@ jobs:
       - name: README numbers for ripgrep against grep
         run: |
           PATH=$PWD/target/release:$PATH sh examples/rg-vs-grep/run.sh | tee /tmp/rg.txt
-          grep --version | head -1
-          rg --version | head -1
+          grep --version | head -1 | grep -q "GNU grep) 3.12"
+          test "$(grep -c "identical 1000 ✓" /tmp/rg.txt)" = 8
+          grep -Eq "count .*identical 735 *$" /tmp/rg.txt
   windows:
     # Windows needs `sh` (Git for Windows) on the PATH: commands run through `sh -c`.
     runs-on: windows-latest

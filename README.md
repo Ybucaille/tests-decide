@@ -131,6 +131,24 @@ The `wc` cases differ in the word count: GNU `wc` 9.4 does not count a non-print
 
 Only the pattern that can match the empty string differs. `tests-decide minimize --case 2 --min-bytes 1` (case #0 is the empty input) shrinks a failing case to its essence: the input `\n` gives `-\n` with sed and `-\n-` with sd, because sd also matches the empty string after the final newline and sed does not. The empty input shows the same thing (sed prints nothing, sd prints `-`).
 
+### ripgrep against grep
+
+[ripgrep](https://github.com/BurntSushi/ripgrep) 15.1.0 (Rust) against GNU grep 3.12 (`LC_ALL=C grep -E`), 1,000 generated text files per flag set, both reading the case on stdin. Reproduce it with [`examples/rg-vs-grep/run.sh`](examples/rg-vs-grep/run.sh).
+
+| grep -E | rg | Identical |
+|---|---|---|
+| `'ab'` | `'ab'` | **1000 / 1000** ✓ |
+| `-n 'ab'` | `-n 'ab'` | **1000 / 1000** ✓ |
+| `-n '[0-9]+'` | `-n '[0-9]+'` | **1000 / 1000** ✓ |
+| `-n '^a\|b$'` | `-n '^a\|b$'` | **1000 / 1000** ✓ |
+| `-n -i 'ab'` | `-n -i 'ab'` | **1000 / 1000** ✓ |
+| `-n -w 'ab'` | `-n -w 'ab'` | **1000 / 1000** ✓ |
+| `-n -v 'ab'` | `-n -v 'ab'` | **1000 / 1000** ✓ |
+| `-o '[a-z]+'` | `-o '[a-z]+'` | **1000 / 1000** ✓ |
+| `-c 'a'` | `-c 'a'` | 735 / 1000 ✗ |
+
+The only difference is `-c` on input with no match: grep prints `0`, ripgrep prints nothing (and exits 1 in both cases).
+
 ### jq against jaq
 
 [jq](https://github.com/jqlang/jq) 1.7.1 (C, Ubuntu 24.04 package) against [jaq](https://github.com/01mf02/jaq) 3.2.0 (Rust), 1,000 generated JSON cases per filter: 999 documents plus the empty file (`kind = "json"`, seed 1, up to about 4 KiB, nested containers, escapes, unicode, numbers from `1e-20` to `1e319`; no whitespace, nesting depth around 6). Reproduce it with [`examples/jq-vs-jaq/run.sh`](examples/jq-vs-jaq/run.sh).
