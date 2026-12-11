@@ -76,6 +76,10 @@ cd examples/planted-bug
       rewrite   \n
 ```
 
+<p align="center">
+  <img src="docs/assets/demo.gif" width="760" alt="Terminal recording: tests-decide record, then check reports 15 of 1000 cases differ with the first differing byte; after the fix, 1000 of 1000 identical and exit code 0">
+</p>
+
 ### With your own program
 
 ```sh
