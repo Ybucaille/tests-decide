@@ -383,7 +383,7 @@ That is about 2.5 ms per case sequentially, almost all of it starting `sh` and t
 
 ## Sponsors
 
-tests-decide is built and maintained by one person, [Yann Bucaille](https://github.com/Ybucaille). If it saved you a migration week, [support it on Ko-fi](https://ko-fi.com/pivuche).
+tests-decide is built and maintained by one person, [Yann Bucaille](https://github.com/Ybucaille). If it saved you a migration week, you can [sponsor it on GitHub](https://github.com/sponsors/Ybucaille) or [support it on Ko-fi](https://ko-fi.com/pivuche).
 
 ## License
 
